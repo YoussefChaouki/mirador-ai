@@ -38,6 +38,8 @@ const VECTORS = [
   "Potential SQL injection through improperly sanitized inputs in the SSO authentication process.",
 ];
 
+const RESULT = [{ severity: "high" }, { severity: "high" }, { severity: "low" }] as const;
+
 const pct = (seconds: number) => `${(seconds / TOTAL) * 100}%`;
 
 export function RecordedRun() {
@@ -67,12 +69,12 @@ export function RecordedRun() {
                 return (
                   <div key={step.from}>
                     <span
-                      className={cn("absolute inset-y-0 min-w-[5px]", i ? "bg-sign" : "bg-ink")}
+                      className={cn("scroll-grow absolute inset-y-0 min-w-[5px]", i ? "bg-sign" : "bg-ink")}
                       style={{ left: pct(step.from), width: pct(step.to - step.from) }}
                     />
                     <span
                       className={cn(
-                        "absolute top-1/2 -translate-y-1/2 whitespace-nowrap px-1.5 text-sm font-semibold sm:px-2.5 sm:text-[15px]",
+                        "scroll-fade absolute top-1/2 -translate-y-1/2 whitespace-nowrap px-1.5 text-sm font-semibold sm:px-2.5 sm:text-[15px]",
                         inside && i === 0 && "text-white",
                       )}
                       style={
@@ -104,8 +106,8 @@ export function RecordedRun() {
       </div>
 
       <div className="mt-14 grid bg-sign md:grid-cols-2">
-        <div className="flex items-end overflow-hidden px-5 pt-8 sm:px-8">
-          <ReportHorizon breakdown={{ high: 2, low: 1 }} compact />
+        <div className="scroll-rise flex items-end overflow-clip px-5 pt-8 sm:px-8">
+          <ReportHorizon threats={RESULT} compact />
         </div>
         <div className="bg-ink px-6 py-8 text-white sm:px-10 sm:py-10">
           <h3 className="text-xl font-bold">It found three threats: two high, one low</h3>

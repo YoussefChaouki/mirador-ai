@@ -29,13 +29,12 @@ hierarchy.
 from __future__ import annotations
 
 import json
-import re
 from typing import Any, cast
 
 from mirador.agents.base import AgentBase
 from mirador.exceptions import AgentError
 from mirador.observability.langfuse import get_langfuse_handler
-from mirador.owasp import OWASP_LLM_TOP10
+from mirador.owasp import OWASP_LLM_TOP10, owasp_codes
 from mirador.schemas.models import (
     AgentState,
     CriticReport,
@@ -49,8 +48,6 @@ from mirador.settings import get_settings
 _APPROVE_THRESHOLD = 0.6
 # Deterministic-vs-LLM score divergence beyond which we log a warning.
 _SCORE_DIVERGENCE_WARN = 0.05
-
-_OWASP_CODE_RE = re.compile(r"LLM\s*0*(\d{1,2})", re.IGNORECASE)
 
 
 class CriticAgent(AgentBase):
@@ -317,10 +314,7 @@ def _covered_categories(surfaces: list[ThreatSurface]) -> set[str]:
     for surface in surfaces:
         if not surface.owasp_category:
             continue
-        for match in _OWASP_CODE_RE.finditer(surface.owasp_category):
-            n = int(match.group(1))
-            if 1 <= n <= 10:
-                out.add(f"LLM{n:02d}")
+        out.update(owasp_codes(surface.owasp_category))
     return out
 
 

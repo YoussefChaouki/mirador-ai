@@ -7,6 +7,7 @@ are ours: they feed the Critic's prompts and the threat pattern library.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Final
 
@@ -102,3 +103,15 @@ _CATEGORIES: Final[tuple[OwaspCategory, ...]] = (
 )
 
 OWASP_LLM_TOP10: Final[dict[str, OwaspCategory]] = {c.code: c for c in _CATEGORIES}
+
+_CODE_RE: Final = re.compile(r"LLM\s*0*(\d{1,2})", re.IGNORECASE)
+
+
+def owasp_codes(text: str) -> list[str]:
+    """Return the canonical codes named in a model's free-form answer.
+
+    Tolerates ``"LLM01"``, ``"LLM01: Prompt Injection"`` and ``"llm 1"``.
+    Out-of-range numbers are ignored.
+    """
+    numbers = (int(match.group(1)) for match in _CODE_RE.finditer(text))
+    return list(dict.fromkeys(f"LLM{n:02d}" for n in numbers if 1 <= n <= 10))

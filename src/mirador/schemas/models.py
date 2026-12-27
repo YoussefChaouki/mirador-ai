@@ -164,6 +164,7 @@ class ThreatReportSummary(BaseModel):
     """Condensed version stored in episodic memory (pgvector).
 
     Never store a full ThreatReport in episodic memory — always ThreatReportSummary.
+    Full reports live in their own table, see ``mirador.memory.report_store``.
     """
 
     id: str

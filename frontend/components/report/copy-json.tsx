@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ThreatReportSummary } from "@/lib/schemas";
+import type { ThreatReport, ThreatReportSummary } from "@/lib/schemas";
 
-export function CopyJson({ report }: { report: ThreatReportSummary }) {
+export function CopyJson({ report }: { report: ThreatReport | ThreatReportSummary }) {
   const [label, setLabel] = useState("Copy as JSON");
 
   useEffect(() => {

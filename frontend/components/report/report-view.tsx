@@ -1,20 +1,31 @@
 import Link from "next/link";
-import { ReportHorizon } from "@/components/panorama/report-horizon";
+import { ReportHorizon, type HorizonThreat } from "@/components/panorama/report-horizon";
+import { wordReportUrl } from "@/lib/api";
 import { FOCUS_LABEL, formatDate } from "@/lib/format";
 import { langfuseTraceUrl } from "@/lib/langfuse";
-import type { ThreatReportSummary } from "@/lib/schemas";
-import { describeBreakdown } from "@/lib/severity";
+import type { ThreatReport, ThreatReportSummary } from "@/lib/schemas";
+import { SEVERITIES, describeBreakdown, surfaces } from "@/lib/severity";
 import { CopyJson } from "./copy-json";
 import { Coverage } from "./coverage";
+import { PdfButton } from "./pdf-button";
+import { Threat } from "./threat";
+import { Trail } from "./trail";
 
-export function ReportView({ report }: { report: ThreatReportSummary }) {
+export function ReportView({ report, full }: { report: ThreatReportSummary; full: ThreatReport | null }) {
   const traceUrl = langfuseTraceUrl(report.id);
   const long = report.target_description.length > 160;
   const passes = report.iteration_count;
+  const threats = [...(full?.threat_surfaces ?? [])].sort(
+    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
+  );
+  const horizon: HorizonThreat[] = full
+    ? threats
+    : surfaces(report.severity_breakdown).map((severity) => ({ severity }));
+  const gaps = full?.critic_report.gaps ?? [];
 
   return (
     <article>
-      <header className="overflow-hidden bg-sign pt-8 sm:pt-12">
+      <header className="overflow-clip bg-sign pt-8 sm:pt-12">
         <div className="shell">
           <p>Threat report, {formatDate(report.created_at)}</p>
           <h1
@@ -26,40 +37,71 @@ export function ReportView({ report }: { report: ThreatReportSummary }) {
           >
             {report.target_description}
           </h1>
+          <div className="mt-3 flex flex-wrap gap-x-6 print:hidden">
+            <PdfButton />
+            {full && (
+              <a className="link py-2.5 font-semibold" href={wordReportUrl(report.id)} download>
+                Download for Word
+              </a>
+            )}
+          </div>
         </div>
-        <div className="shell mt-2">
-          <ReportHorizon breakdown={report.severity_breakdown} />
+        <div className="shell mt-4">
+          <ReportHorizon threats={horizon} />
         </div>
       </header>
-      <div className="bg-ink py-4 text-white">
-        <p className="shell text-lg font-bold">
-          {report.surface_count} {report.surface_count === 1 ? "threat" : "threats"}:{" "}
-          {describeBreakdown(report.severity_breakdown)}
-        </p>
-      </div>
-
-      <div className="shell grid gap-x-20 gap-y-12 pt-12 lg:grid-cols-[1fr_300px]">
-        <section>
-          <h2 className="text-section">Main attack paths</h2>
-          {report.top_attack_vectors.length === 0 ? (
-            <p className="mt-4 text-ink-soft">The analysis recorded no attack path.</p>
-          ) : (
-            <ol className="mt-6">
-              {report.top_attack_vectors.map((vector, i) => (
-                <li key={`${i}-${vector}`} className="grid grid-cols-[40px_1fr] border-t border-rule py-5">
-                  <span className="text-xl font-extrabold leading-snug">{i + 1}</span>
-                  <p className="max-w-[62ch] text-lg leading-snug">{vector}</p>
+      <div className="bg-ink pb-6 pt-4 text-white">
+        <div className="shell">
+          {full && (
+            <ol
+              className="mb-5 hidden text-center text-[15px] leading-tight lg:grid"
+              style={{ gridTemplateColumns: `repeat(${threats.length}, minmax(0, 1fr))` }}
+            >
+              {threats.map((threat, i) => (
+                <li key={threat.id} className="px-2">
+                  <a href={`#threat-${i + 1}`} className="font-semibold underline-offset-4 hover:underline">
+                    {threat.name}
+                  </a>
                 </li>
               ))}
             </ol>
           )}
-          <p className="mt-2 max-w-[66ch] border-t border-rule pt-5 text-[15px] text-ink-soft">
-            This page shows the saved summary. The evidence and mitigations for each threat are in
-            the full report returned by the API, which is not stored.
+          <p className="text-lg font-bold">
+            {report.surface_count} {report.surface_count === 1 ? "threat" : "threats"}:{" "}
+            {describeBreakdown(report.severity_breakdown)}
           </p>
+          <p className="text-[15px] text-white/85">
+            One summit per threat, from the most severe to the least. The higher the summit, the
+            more severe the threat.{full && <span className="print:hidden"> Select one to read about it.</span>}
+          </p>
+        </div>
+      </div>
+      {full && <Trail names={threats.map((t) => t.name)} />}
+
+      <div className="shell grid gap-x-20 gap-y-12 pt-12 lg:grid-cols-[1fr_270px] print:block">
+        <section>
+          {full ? (
+            <>
+              {threats.map((threat, i) => (
+                <Threat key={threat.id} threat={threat} number={i + 1} />
+              ))}
+              {gaps.length > 0 && (
+                <div className="border-t-[3px] border-ink pt-6">
+                  <h2 className="text-section">What the analysis may have missed</h2>
+                  <ul className="mt-4 list-disc space-y-1.5 pl-5">
+                    {gaps.map((gap) => (
+                      <li key={gap}>{gap}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          ) : (
+            <SavedSummary vectors={report.top_attack_vectors} />
+          )}
         </section>
 
-        <aside className="space-y-8">
+        <aside className="space-y-8 print:mt-10 print:grid print:grid-cols-3 print:gap-x-10 print:space-y-0 print:break-inside-avoid">
           {typeof report.overall_critic_score === "number" && <Coverage score={report.overall_critic_score} />}
           {report.focus_areas_covered.length > 0 && (
             <div>
@@ -77,9 +119,9 @@ export function ReportView({ report }: { report: ThreatReportSummary }) {
               <p>{passes} of 3 at most</p>
             </div>
           )}
-          <div className="flex flex-col items-start gap-3">
+          <div className="flex flex-col items-start gap-3 print:hidden">
             <Link href="/analyze" className="signpost">New analysis</Link>
-            <CopyJson report={report} />
+            <CopyJson report={full ?? report} />
             {traceUrl && (
               <a className="link font-semibold" href={traceUrl} target="_blank" rel="noreferrer noopener">
                 Open the trace in Langfuse
@@ -89,5 +131,25 @@ export function ReportView({ report }: { report: ThreatReportSummary }) {
         </aside>
       </div>
     </article>
+  );
+}
+
+/** Runs made before full reports were kept only have their attack paths. */
+function SavedSummary({ vectors }: { vectors: string[] }) {
+  return (
+    <>
+      <h2 className="text-section">Main attack paths</h2>
+      <ul className="mt-6">
+        {vectors.map((vector) => (
+          <li key={vector} className="max-w-[66ch] border-t border-rule py-5 text-lg leading-snug">
+            {vector}
+          </li>
+        ))}
+      </ul>
+      <p className="max-w-[66ch] border-t border-rule pt-5 text-[15px] text-ink-soft">
+        Only a summary was kept for this analysis. Run it again to get each threat with its
+        evidence and mitigations.
+      </p>
+    </>
   );
 }

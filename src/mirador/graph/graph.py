@@ -17,6 +17,7 @@ from mirador.graph.edges import route_after_critic
 from mirador.graph.state import AgentState
 from mirador.memory.embeddings import get_openai_embed_fn
 from mirador.memory.episodic import EpisodicMemory
+from mirador.memory.report_store import ReportStore
 from mirador.memory.semantic import SemanticMemory
 from mirador.schemas.models import ThreatReport
 
@@ -55,7 +56,11 @@ def build_graph(
     researcher = ResearcherAgent()
     analyst = AnalystAgent(semantic_memory=semantic, embed_fn=embed_fn)
     critic = CriticAgent()
-    writer = WriterAgent(episodic_memory=episodic, embed_fn=embed_fn)
+    writer = WriterAgent(
+        episodic_memory=episodic,
+        embed_fn=embed_fn,
+        report_store=ReportStore(pool=pg_pool) if episodic is not None else None,
+    )
 
     graph: StateGraph = StateGraph(AgentState)  # type: ignore[type-arg]
     graph.add_node("planner", planner.run)

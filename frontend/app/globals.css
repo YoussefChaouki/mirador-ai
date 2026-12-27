@@ -74,6 +74,114 @@
   }
 }
 
+.summit {
+  cursor: pointer;
+  outline: none;
+}
+.summit:hover .summit-body {
+  fill: #ffdc5c;
+}
+.summit:focus-visible path[stroke] {
+  stroke-width: 4;
+}
+
+/* The threats of a report come out of the ground when it opens. */
+.summit-rise {
+  animation: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(300px);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sink {
+  to {
+    transform: translateY(var(--sink));
+  }
+}
+
+/* Effects driven by the scroll position. Browsers without support show the
+   finished drawing. */
+@supports (animation-timeline: view()) {
+  .scroll-rise .summit-rise {
+    animation: rise linear backwards;
+    animation-timeline: --rise;
+    animation-range: entry 25% cover 45%;
+  }
+  .scroll-rise {
+    view-timeline: --rise;
+  }
+  .scroll-grow {
+    transform-origin: left;
+    animation: grow linear backwards;
+    animation-timeline: view();
+    animation-range: cover 8% cover 32%;
+  }
+  .scroll-fade {
+    animation: appear linear backwards;
+    animation-timeline: view();
+    animation-range: cover 26% cover 36%;
+  }
+  [class*="scroll-sink"] {
+    animation: sink linear forwards;
+    animation-timeline: scroll(root);
+    animation-range: 40px 760px;
+  }
+  .scroll-sink-far {
+    --sink: 190px;
+  }
+  .scroll-sink-mid {
+    --sink: 150px;
+  }
+  .scroll-sink-near {
+    --sink: 110px;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 0;
+  }
+  @page :first {
+    margin-top: 0;
+  }
+  html {
+    font-size: 12px;
+  }
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    animation: none !important;
+  }
+  body > header,
+  body > footer {
+    display: none;
+  }
+  main {
+    padding-bottom: 0 !important;
+  }
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  li,
+  p {
+    break-inside: avoid;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

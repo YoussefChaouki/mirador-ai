@@ -8,6 +8,7 @@ Pipeline:
        (approximate token count, finding/surface counts).
     3. Derive a :class:`ThreatReportSummary` and persist it to
        :class:`EpisodicMemory` so future runs benefit from the precedent.
+       The full report goes to :class:`ReportStore` for the report page.
        A storage failure is logged but never re-raised — the report is
        still returned.
 """
@@ -25,7 +26,8 @@ import tiktoken
 from mirador.agents.base import AgentBase
 from mirador.exceptions import AgentError, MemoryLayerError
 from mirador.memory.episodic import EpisodicMemory
-from mirador.memory.report_cache import get_report_cache
+from mirador.memory.report_cache import get_full_report_cache, get_report_cache
+from mirador.memory.report_store import ReportStore
 from mirador.observability.langfuse import start_span
 from mirador.schemas.models import (
     AgentState,
@@ -63,8 +65,10 @@ class WriterAgent(AgentBase):
         self,
         episodic_memory: EpisodicMemory | None = None,
         embed_fn: EmbedFn | None = None,
+        report_store: ReportStore | None = None,
     ) -> None:
         super().__init__()
+        self._report_store = report_store
         self._episodic_memory = episodic_memory
         self._embed_fn = embed_fn
 
@@ -108,6 +112,8 @@ class WriterAgent(AgentBase):
             # persistence — guarantees /report/{id} can serve the just-finished
             # run even when pgvector or the embedding API is unreachable.
             get_report_cache().put(summary)
+            get_full_report_cache().put(report)
+            await self._persist_report(report)
             await self._persist_summary(summary, report.target_description)
             span.update(
                 output={
@@ -118,6 +124,14 @@ class WriterAgent(AgentBase):
             )
 
         return cast(AgentState, {**state, "threat_report": report})
+
+    async def _persist_report(self, report: ThreatReport) -> None:
+        if self._report_store is None:
+            return
+        try:
+            await self._report_store.store(report)
+        except MemoryLayerError as exc:
+            self._logger.warning("report_store_failed", error=str(exc))
 
     async def _persist_summary(
         self,

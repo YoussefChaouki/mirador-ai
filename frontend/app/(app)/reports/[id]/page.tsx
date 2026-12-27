@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Message } from "@/components/message";
 import { ReportView } from "@/components/report/report-view";
-import { ApiError, getReportSummary } from "@/lib/api";
-import type { ThreatReportSummary } from "@/lib/schemas";
+import { ApiError, getFullReport, getReportSummary } from "@/lib/api";
+import type { ThreatReport, ThreatReportSummary } from "@/lib/schemas";
 
 export const metadata: Metadata = { title: "Threat report" };
 
@@ -14,8 +14,9 @@ interface Props {
 export default async function ReportPage({ params }: Props) {
   const { id } = await params;
   let report: ThreatReportSummary;
+  let full: ThreatReport | null;
   try {
-    report = await getReportSummary(id);
+    [report, full] = await Promise.all([getReportSummary(id), getFullReport(id)]);
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       return (
@@ -33,5 +34,5 @@ export default async function ReportPage({ params }: Props) {
       </Message>
     );
   }
-  return <ReportView report={report} />;
+  return <ReportView report={report} full={full} />;
 }

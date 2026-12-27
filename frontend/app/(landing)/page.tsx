@@ -21,16 +21,8 @@ export default function LandingPage() {
               Analyze a system
             </Link>
           </div>
-          <div className="mt-8 lg:-mt-6">
-            <Horizon />
-          </div>
+          <Horizon />
         </section>
-        <div className="bg-ink pb-8 pt-1 text-white">
-          <p className="shell text-[15px] sm:text-base">
-            The horizon above is the OWASP LLM Top 10 for 2026. The higher the summit, the higher
-            its rank.
-          </p>
-        </div>
 
         <RecordedRun />
         <Benchmark />

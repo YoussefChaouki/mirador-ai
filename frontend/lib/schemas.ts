@@ -43,6 +43,7 @@ export const ThreatSurface = z.object({
   mitigations: z.array(z.string()).default([]),
   cvss_score: z.number().nullable().optional(),
   owasp_category: z.string().nullable().optional(),
+  severity_reasoning: z.string().nullable().optional(),
 });
 export type ThreatSurface = z.infer<typeof ThreatSurface>;
 

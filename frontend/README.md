@@ -102,11 +102,22 @@ backend events into a single `StreamState` reducer:
 The stream only announces finished steps. `components/run/progress.ts` works out
 which agent is active, including when the critic sends the work back.
 
+## Report exports
+
+- **Word**: `GET /report/{id}/word` fills `src/mirador/export/template.docx`.
+  Open that file in Word and edit its styles to change how reports look.
+- **PDF**: "Save as PDF" opens the browser's print window. The print layout is
+  the `@media print` block of `app/globals.css`.
+
+## Scroll effects
+
+The effects use CSS scroll-driven animations (`globals.css`). Browsers without
+them, and visitors who ask for reduced motion, see the finished drawing. Only
+the trail at the top of a report uses JavaScript.
+
 ## Known limitations / future backend work
 
-- The persisted summary intentionally omits per-surface evidence and
-  mitigations (by design: episodic memory stores `ThreatReportSummary`, not
-  the full report). The report page therefore lists attack paths without saying
-  which threat each belongs to.
+- Analyses made before migration 005 only have a summary. Their report page
+  lists the main attack paths, without evidence, mitigations or Word export.
 - Auth: none yet. The current backend has no auth either; both will need
   to land together when we move past local dev.

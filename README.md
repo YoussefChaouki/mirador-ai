@@ -118,6 +118,8 @@ defaulting to HIGH.
 - **Observability** — every LLM call carries a Langfuse callback with a
   shared metadata vocabulary (`agent`, `iteration`, `step`, `session_id`);
   structured logs (`structlog`) expose per-pass coverage breakdowns.
+- **Report exports** — each report downloads as a Word file, built from an
+  [editable template](src/mirador/export/template.docx), or prints to PDF.
 - **API + frontend** — FastAPI with SSE streaming (`/analyze/stream`) feeding
   a Next.js 16 interface: live progress of each agent, threat reports drawn as a
   horizon, history with filters.
