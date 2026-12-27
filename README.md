@@ -6,6 +6,8 @@
 ![LangGraph](https://img.shields.io/badge/orchestration-LangGraph-1c3c3c)
 ![License: MIT](https://img.shields.io/badge/license-MIT-yellow)
 
+![Mirador home page: ten engraved summits named after the OWASP LLM Top 10](docs/images/home.png)
+
 *Formerly Threatlas, originally NEXUS. Not affiliated with ThreatModeler or ThreatModeler Nexus.*
 
 Describe an AI deployment in plain English — Mirador returns a structured
@@ -117,8 +119,8 @@ defaulting to HIGH.
   shared metadata vocabulary (`agent`, `iteration`, `step`, `session_id`);
   structured logs (`structlog`) expose per-pass coverage breakdowns.
 - **API + frontend** — FastAPI with SSE streaming (`/analyze/stream`) feeding
-  a Next.js 16 terminal-style UI: live agent pipeline rail, severity
-  spectrum, critic coverage gauge.
+  a Next.js 16 interface: live progress of each agent, threat reports drawn as a
+  horizon, history with filters.
 
 ## Quick start
 
@@ -159,7 +161,7 @@ src/mirador/
 ├── schemas/         Pydantic models — single source of truth
 └── api/             FastAPI app
 mcp_servers/         arxiv/ · nvd/ · atlas/ · code_analysis/   (standalone MCP processes)
-frontend/            Next.js 16 terminal UI
+frontend/            Next.js 16 interface
 tests/eval/          benchmark harness + baseline comparison
 infra/               Azure infrastructure (Terraform)
 docs/adr/            architecture decision records

@@ -1,220 +1,93 @@
-"use client";
-
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { Pill } from "@/components/ui/pill";
-import { StatusBar, StatusItem, StatusSep } from "@/components/ui/status-bar";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { SeverityBar } from "@/components/ui/severity-bar";
-import { CriticGauge } from "./critic-gauge";
-import { MetaChip } from "./meta-chip";
-import { SurfaceList } from "./surface-list";
-import type { ThreatReportSummary } from "@/lib/schemas";
-import { shortId } from "@/lib/format";
+import { ReportHorizon } from "@/components/panorama/report-horizon";
+import { FOCUS_LABEL, formatDate } from "@/lib/format";
 import { langfuseTraceUrl } from "@/lib/langfuse";
+import type { ThreatReportSummary } from "@/lib/schemas";
+import { describeBreakdown } from "@/lib/severity";
+import { CopyJson } from "./copy-json";
+import { Coverage } from "./coverage";
 
-interface Props {
-  report: ThreatReportSummary;
-}
-
-const FOCUS_LABEL: Record<string, string> = {
-  injection: "injection",
-  data_leakage: "data leakage",
-  supply_chain: "supply chain",
-  dos: "denial of service",
-  model_extraction: "model extraction",
-  other: "other",
-};
-
-export function ReportView({ report }: Props) {
-  const router = useRouter();
-  const [copied, setCopied] = useState(false);
-  const copiedTimer = useRef<number | null>(null);
-  const total = Object.values(report.severity_breakdown).reduce(
-    (acc, v) => acc + v,
-    0,
-  );
+export function ReportView({ report }: { report: ThreatReportSummary }) {
   const traceUrl = langfuseTraceUrl(report.id);
-
-  useEffect(
-    () => () => {
-      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
-
-  function copyJson() {
-    navigator.clipboard
-      ?.writeText(JSON.stringify(report, null, 2))
-      .then(() => {
-        setCopied(true);
-        if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-        copiedTimer.current = window.setTimeout(() => setCopied(false), 1600);
-      })
-      .catch(() => {
-        // Clipboard unavailable (insecure context) — leave the label as-is.
-      });
-  }
+  const long = report.target_description.length > 160;
+  const passes = report.iteration_count;
 
   return (
-    <>
-      <StatusBar>
-        <Pill tone="complete">Analysis complete</Pill>
-        <StatusSep />
-        <StatusItem label="Run">{shortId(report.id)}</StatusItem>
-        <StatusSep />
-        <StatusItem label="Surfaces">
-          <span className="tabular">{report.surface_count}</span>
-        </StatusItem>
-        <StatusSep />
-        <StatusItem label="Findings">
-          <span className="tabular">{total}</span>
-        </StatusItem>
-        <span className="ml-auto">
-          {traceUrl ? (
-            <a
-              href={traceUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="text-accent border-b border-dotted border-current"
-            >
-              ↗ langfuse trace
-            </a>
-          ) : (
-            <span
-              className="text-fg-faint uppercase tracking-[0.08em] text-[10.5px]"
-              title="Set NEXT_PUBLIC_LANGFUSE_HOST in frontend/.env.local to enable"
-            >
-              langfuse — not configured
-            </span>
-          )}
-        </span>
-      </StatusBar>
-
-      <section className="mt-ds-4 border border-border bg-bg-card px-ds-6 py-ds-6 reveal reveal-1">
-        <header className="flex items-center justify-between mb-ds-5 flex-wrap gap-ds-2">
-          <div className="text-[11px] uppercase tracking-[0.1em] text-agent-writer before:content-['●_']">
-            Report ready
-          </div>
-          <div className="text-[11px] text-fg-faint tracking-[0.06em] tabular">
-            {formatDate(report.created_at)} · id:{shortId(report.id)}
-          </div>
-        </header>
-
-        <blockquote className="text-[15px] text-fg leading-[1.65] mb-ds-6 pl-ds-3 border-l-2 border-accent">
-          <div className="text-[10.5px] tracking-[0.12em] text-fg-faint mb-[6px]">
-            TARGET /
-          </div>
-          {report.target_description}
-        </blockquote>
-
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-ds-5 items-start">
-          <div>
-            <div className="text-[10.5px] uppercase tracking-[0.14em] text-fg-faint mb-ds-2">
-              ─ severity spectrum
-            </div>
-            <SeverityBar breakdown={report.severity_breakdown} />
-          </div>
-          <span className="inline-flex gap-ds-2 flex-wrap">
-            <MetaChip label="Surfaces" value={report.surface_count} />
-            <MetaChip label="Focus areas" value={report.focus_areas_covered.length} />
-            <MetaChip label="Vectors" value={report.top_attack_vectors.length} />
-          </span>
-        </div>
-
-        {typeof report.overall_critic_score === "number" && (
-          <CriticGauge
-            score={report.overall_critic_score}
-            iterationCount={report.iteration_count}
-            className="mt-ds-5 pt-ds-4 border-t border-border"
-          />
-        )}
-
-        {report.focus_areas_covered.length > 0 && (
-          <div className="mt-ds-5 flex items-center gap-ds-2 flex-wrap">
-            <span className="text-[10.5px] uppercase tracking-[0.14em] text-fg-faint mr-ds-2">
-              ─ focus areas covered
-            </span>
-            {report.focus_areas_covered.map((f) => (
-              <Badge key={f} tone="agent-researcher">
-                {FOCUS_LABEL[f] ?? f}
-              </Badge>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="mt-ds-6 reveal reveal-2">
-        <div className="flex items-center gap-ds-3 mb-ds-4">
-          <span aria-hidden className="text-fg-faint">─</span>
-          <span className="text-[11px] uppercase tracking-[0.16em] text-fg-muted font-medium">
-            Top attack vectors · {report.top_attack_vectors.length}
-          </span>
-          <span className="flex-1 h-px bg-border" />
-          <span className="text-[10.5px] text-fg-faint tracking-[0.08em]">
-            click to expand
-          </span>
-        </div>
-        <SurfaceList vectors={report.top_attack_vectors} />
-      </section>
-
-      <footer className="mt-ds-6 border border-border bg-bg-deep px-ds-5 py-ds-4 flex items-center justify-between gap-ds-5 flex-wrap text-[11px] text-fg-muted tracking-[0.04em] reveal reveal-3">
-        <div className="flex gap-ds-5 flex-wrap">
-          <FooterStat label="Report ID" value={shortId(report.id)} />
-          <FooterStat label="Surfaces" value={report.surface_count} />
-          <FooterStat label="Critical" value={report.severity_breakdown.critical ?? 0} />
-          <FooterStat label="High" value={report.severity_breakdown.high ?? 0} />
-        </div>
-        <div className="flex gap-ds-3 flex-wrap">
-          <Button variant="primary" onClick={() => router.push("/")}>
-            ▶ Re-run
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={copyJson}
-            aria-live="polite"
-            className={copied ? "border-agent-writer text-agent-writer" : undefined}
+    <article>
+      <header className="overflow-hidden bg-sign pt-8 sm:pt-12">
+        <div className="shell">
+          <p>Threat report, {formatDate(report.created_at)}</p>
+          <h1
+            className={
+              long
+                ? "mt-2 max-w-[80ch] text-xl font-bold leading-snug"
+                : "mt-2 max-w-[38ch] text-[clamp(1.5rem,2.7vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.015em]"
+            }
           >
-            {copied ? "✓ Copied" : "Copy JSON"}
-          </Button>
-          {traceUrl && (
-            <Link
-              href={traceUrl as never}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="border border-transparent px-[18px] py-[11px] text-[12px] uppercase tracking-[0.14em] font-medium text-fg-muted hover:text-fg hover:border-border"
-            >
-              ↗ Open in Langfuse
-            </Link>
-          )}
+            {report.target_description}
+          </h1>
         </div>
-      </footer>
-    </>
-  );
-}
+        <div className="shell mt-2">
+          <ReportHorizon breakdown={report.severity_breakdown} />
+        </div>
+      </header>
+      <div className="bg-ink py-4 text-white">
+        <p className="shell text-lg font-bold">
+          {report.surface_count} {report.surface_count === 1 ? "threat" : "threats"}:{" "}
+          {describeBreakdown(report.severity_breakdown)}
+        </p>
+      </div>
 
-function FooterStat({
-  label,
-  value,
-}: {
-  label: string;
-  value: React.ReactNode;
-}) {
-  return (
-    <span className="uppercase tracking-[0.08em]">
-      {label}
-      <strong className="text-fg font-medium ml-[6px] tabular">{value}</strong>
-    </span>
-  );
-}
+      <div className="shell grid gap-x-20 gap-y-12 pt-12 lg:grid-cols-[1fr_300px]">
+        <section>
+          <h2 className="text-section">Main attack paths</h2>
+          {report.top_attack_vectors.length === 0 ? (
+            <p className="mt-4 text-ink-soft">The analysis recorded no attack path.</p>
+          ) : (
+            <ol className="mt-6">
+              {report.top_attack_vectors.map((vector, i) => (
+                <li key={`${i}-${vector}`} className="grid grid-cols-[40px_1fr] border-t border-rule py-5">
+                  <span className="text-xl font-extrabold leading-snug">{i + 1}</span>
+                  <p className="max-w-[62ch] text-lg leading-snug">{vector}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="mt-2 max-w-[66ch] border-t border-rule pt-5 text-[15px] text-ink-soft">
+            This page shows the saved summary. The evidence and mitigations for each threat are in
+            the full report returned by the API, which is not stored.
+          </p>
+        </section>
 
-function formatDate(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return `${d.toISOString().slice(0, 19).replace("T", " ")} UTC`;
-  } catch {
-    return iso;
-  }
+        <aside className="space-y-8">
+          {typeof report.overall_critic_score === "number" && <Coverage score={report.overall_critic_score} />}
+          {report.focus_areas_covered.length > 0 && (
+            <div>
+              <h2 className="font-bold">Areas examined</h2>
+              <ul className="mt-1">
+                {report.focus_areas_covered.map((area) => (
+                  <li key={area}>{FOCUS_LABEL[area]}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {typeof passes === "number" && passes > 0 && (
+            <div>
+              <h2 className="font-bold">Research passes</h2>
+              <p>{passes} of 3 at most</p>
+            </div>
+          )}
+          <div className="flex flex-col items-start gap-3">
+            <Link href="/analyze" className="signpost">New analysis</Link>
+            <CopyJson report={report} />
+            {traceUrl && (
+              <a className="link font-semibold" href={traceUrl} target="_blank" rel="noreferrer noopener">
+                Open the trace in Langfuse
+              </a>
+            )}
+          </div>
+        </aside>
+      </div>
+    </article>
+  );
 }
