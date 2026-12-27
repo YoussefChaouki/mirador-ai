@@ -109,6 +109,12 @@ which agent is active, including when the critic sends the work back.
 - **PDF**: "Save as PDF" opens the browser's print window. The print layout is
   the `@media print` block of `app/globals.css`.
 
+## Home page animation
+
+The lookout sweeps its lamp over the summits, and lights the one the visitor
+selects. A wind moves the firs and the flag. It is all CSS in `globals.css`, with
+a button to stop it, and it stays still under reduced motion.
+
 ## Scroll effects
 
 The effects use CSS scroll-driven animations (`globals.css`). Browsers without

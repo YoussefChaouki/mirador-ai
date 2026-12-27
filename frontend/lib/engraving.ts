@@ -100,10 +100,19 @@ export function engrave(
   return { body: `${line(ridge)}Z`, ridge: line(ridge), shade };
 }
 
-/** Jagged near slope with firs, closed along the bottom edge. */
-export function foreground(width: number, bottom: number, height: number, seed: number): string {
+export interface Foreground {
+  ground: string;
+  /** Firs in small groups, from left to right, so that a gust can cross them. */
+  firs: string[];
+}
+
+const FIRS_PER_GROUP = 5;
+
+/** Near slope with firs, closed along the bottom edge. */
+export function foreground(width: number, bottom: number, height: number, seed: number): Foreground {
   const next = random(seed);
-  let d = `M0 ${bottom}`;
+  const line: Point[] = [[-20, bottom]];
+  const trees: string[] = [];
   let x = -8;
   while (x < width + 12) {
     const t = x / width;
@@ -111,8 +120,14 @@ export function foreground(width: number, bottom: number, height: number, seed: 
     const ground = bottom - height * (0.2 + 0.8 * Math.max(0, 1 - t * 2.1) ** 1.4 + 0.1 * Math.sin(t * 9));
     const w = 5 + next() * 7;
     const h = next() < 0.22 ? 2 : 10 + next() * 20;
-    d += `L${at([x, ground])}L${at([x + w * 0.32, ground - h * 0.45])}L${at([x + w * 0.24, ground - h * 0.45])}L${at([x + w / 2, ground - h])}L${at([x + w * 0.76, ground - h * 0.45])}L${at([x + w * 0.68, ground - h * 0.45])}L${at([x + w, ground])}`;
+    line.push([x, ground]);
+    trees.push(
+      `M${at([x - 1, ground + 4])}L${at([x, ground])}L${at([x + w * 0.32, ground - h * 0.45])}L${at([x + w * 0.24, ground - h * 0.45])}L${at([x + w / 2, ground - h])}L${at([x + w * 0.76, ground - h * 0.45])}L${at([x + w * 0.68, ground - h * 0.45])}L${at([x + w, ground])}L${at([x + w + 1, ground + 4])}Z`,
+    );
     x += w * 0.9;
   }
-  return `${d}L${width + 20} ${bottom}Z`;
+  line.push([width + 20, bottom]);
+  const firs: string[] = [];
+  for (let i = 0; i < trees.length; i += FIRS_PER_GROUP) firs.push(trees.slice(i, i + FIRS_PER_GROUP).join(""));
+  return { ground: `M${line.map(at).join("L")}Z`, firs };
 }
