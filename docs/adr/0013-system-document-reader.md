@@ -22,7 +22,8 @@ plus. Sans citation, le rapport dit « non documenté » et garde la note.
 base : pgvector est déjà là, et un document tient en quelques centaines de passages.
 
 **Des tables à part.** `system_documents` ne se mélange pas aux motifs ATLAS/OWASP. Le document
-décrit un système, il n'est pas une source sur les menaces. Il est effacé après 24 heures.
+décrit un système, il n'est pas une source sur les menaces. Il est inutilisable après 24 heures,
+et effacé de la base au dépôt suivant.
 
 ## Protection contre un document piégé
 

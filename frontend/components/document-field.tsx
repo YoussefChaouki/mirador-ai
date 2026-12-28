@@ -99,7 +99,7 @@ export function DocumentField({ document, onChange, onBusy }: Props) {
         ) : status.kind === "error" ? (
           <strong>{status.message}</strong>
         ) : (
-          "Optional: an architecture note or a security policy, as PDF, Markdown or text. Each severity is then checked against it, with the page. The file is kept for 24 hours, and the quotes stay in the report."
+          "Optional: an architecture note or a security policy, as PDF, Markdown or text. Each severity is then checked against it, with the page. The file can be used for 24 hours, and the quotes stay in the report."
         )}
       </p>
     </div>

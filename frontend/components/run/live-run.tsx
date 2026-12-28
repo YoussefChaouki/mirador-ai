@@ -77,7 +77,7 @@ export function LiveRun({ sessionId, target, documentId }: Props) {
             </p>
             <p className="mt-1">
               {documentId
-                ? "You can try again. A document is kept for 24 hours: after that, upload it again."
+                ? "You can try again. A document can be used for 24 hours: after that, upload it again."
                 : "You can start the same analysis again."}
             </p>
             <button type="button" className="signpost mt-5" onClick={() => window.location.reload()}>

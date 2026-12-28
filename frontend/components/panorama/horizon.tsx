@@ -93,8 +93,9 @@ function draw(p: LayoutProps) {
     return { rank, ...summit, ...engrave(summit, rank, p.height, { spread: p.spread, cut: p.cut }) };
   });
   return {
+    names: summits,
     // Odd ranks stand behind even ones, so the row reads as a range.
-    summits: summits.sort((a, b) => (a.rank % 2 === b.rank % 2 ? a.rank - b.rank : b.rank % 2 - (a.rank % 2))),
+    summits: summits.toSorted((a, b) => (a.rank % 2 === b.rank % 2 ? a.rank - b.rank : b.rank % 2 - (a.rank % 2))),
     slope: foreground(p.width, p.height + 1, p.slope, 11),
   };
 }
@@ -138,23 +139,8 @@ function Layout({
     <svg viewBox={`0 0 ${p.width} ${p.height}`} className={`overflow-visible ${p.className}`} role="group" aria-label="OWASP LLM Top 10">
       {drawn.summits.map((s) => {
         const on = s.rank === selected;
-        const label = `${s.rank}. ${OWASP[s.rank - 1]?.name}`;
         return (
-          <g
-            key={s.rank}
-            role="button"
-            tabIndex={0}
-            aria-pressed={on}
-            aria-label={label}
-            onClick={() => onSelect(s.rank)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onSelect(s.rank);
-              }
-            }}
-            className={cn("summit", sink(s.rank))}
-          >
+          <g key={s.rank} aria-hidden onClick={() => onSelect(s.rank)} className={cn("summit", sink(s.rank))}>
             <path d={s.body} className={on ? "fill-white" : "summit-body fill-sign"} />
             <path d={s.shade} fill="currentColor" />
             <path d={s.ridge} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
@@ -179,21 +165,32 @@ function Layout({
             />
           </g>
         </g>
-        {/* Above the beam, which would fade them. */}
-        {drawn.summits.map((s) => (
-          <g key={s.rank} className={sink(s.rank)}>
-            <text
-              aria-hidden
-              onClick={() => onSelect(s.rank)}
-              className="pointer-events-auto cursor-pointer"
-              transform={`translate(${s.x + (p.angle === -90 ? p.font * 0.34 : 0)} ${p.labels}) rotate(${p.angle})`}
-              fontSize={p.font}
-              fontWeight={s.rank === selected ? 800 : 500}
-            >
-              {`${s.rank}. ${OWASP[s.rank - 1]?.name}`}
-            </text>
-          </g>
-        ))}
+        {/* Above the beam, which would fade them, and in order for the keyboard. */}
+        {drawn.names.map((s) => {
+          const on = s.rank === selected;
+          return (
+            <g key={s.rank} className={sink(s.rank)}>
+              <text
+                role="button"
+                tabIndex={0}
+                aria-pressed={on}
+                onClick={() => onSelect(s.rank)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelect(s.rank);
+                  }
+                }}
+                className="summit-name pointer-events-auto cursor-pointer"
+                transform={`translate(${s.x + (p.angle === -90 ? p.font * 0.34 : 0)} ${p.labels}) rotate(${p.angle})`}
+                fontSize={p.font}
+                fontWeight={on ? 800 : 500}
+              >
+                {`${s.rank}. ${OWASP[s.rank - 1]?.name}`}
+              </text>
+            </g>
+          );
+        })}
         {p.gusts.map((g) => (
           <path
             key={g.delay}
