@@ -17,7 +17,7 @@ dependencies = [
     "asyncpg>=0.29",
     "pgvector>=0.3",
     "langfuse>=2.0",
-    "fastapi>=0.111",
+    "fastapi>=0.168",
     "uvicorn[standard]>=0.29",
     "structlog>=24.1",
     "mcp>=1.10,<2",
@@ -28,6 +28,8 @@ dependencies = [
     "numpy>=1.26",
     "pyyaml>=6.0",
     "python-docx>=1.2",
+    "pypdf>=7.4,<8",
+    "python-multipart>=0.0.20",
 ]
 
 [project.optional-dependencies]

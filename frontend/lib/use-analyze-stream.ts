@@ -15,6 +15,7 @@ export interface StreamState {
   findingsCount: number;
   surfacesCount: number;
   criticScore: number | null;
+  severityChanges: number | null;
   reportId: string | null;
   error: string | null;
   startedAt: number | null;
@@ -29,6 +30,7 @@ const INITIAL: StreamState = {
   findingsCount: 0,
   surfacesCount: 0,
   criticScore: null,
+  severityChanges: null,
   reportId: null,
   error: null,
   startedAt: null,
@@ -37,6 +39,7 @@ const INITIAL: StreamState = {
 export function useAnalyzeStream(
   targetDescription: string | null,
   sessionId: string | null,
+  documentId?: string,
 ): StreamState {
   const [state, setState] = useState<StreamState>(INITIAL);
   const esRef = useRef<EventSource | null>(null);
@@ -45,7 +48,7 @@ export function useAnalyzeStream(
     if (!targetDescription || !sessionId) return;
     setState({ ...INITIAL, startedAt: Date.now() });
 
-    const url = buildStreamUrl(targetDescription, sessionId);
+    const url = buildStreamUrl(targetDescription, sessionId, documentId);
     const es = new EventSource(url);
     esRef.current = es;
 
@@ -70,7 +73,7 @@ export function useAnalyzeStream(
       es.close();
       esRef.current = null;
     };
-  }, [targetDescription, sessionId]);
+  }, [targetDescription, sessionId, documentId]);
 
   return state;
 }
@@ -105,6 +108,7 @@ function applyEvent(prev: StreamState, ev: AgentEvent, es: EventSource): StreamS
   if (typeof p["findings_count"] === "number") next.findingsCount = p["findings_count"];
   if (typeof p["threat_surfaces_count"] === "number") next.surfacesCount = p["threat_surfaces_count"];
   if (typeof p["critic_score"] === "number") next.criticScore = p["critic_score"];
+  if (typeof p["severity_changes_count"] === "number") next.severityChanges = p["severity_changes_count"];
   if (typeof p["report_id"] === "string") next.reportId = p["report_id"];
 
   return next;

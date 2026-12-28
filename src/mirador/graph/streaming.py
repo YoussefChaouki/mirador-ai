@@ -21,7 +21,7 @@ import structlog
 from langchain_core.messages import HumanMessage
 
 from mirador.graph.graph import build_graph
-from mirador.schemas.models import AgentEvent, AgentState
+from mirador.schemas.models import AgentEvent, AgentState, SystemDocument
 
 logger = structlog.get_logger(__name__)
 
@@ -54,6 +54,7 @@ async def stream_pipeline_events(
     session_id: str | None = None,
     checkpointer: Any = None,  # noqa: ANN401
     pg_pool: Any = None,  # noqa: ANN401
+    document: SystemDocument | None = None,
 ) -> AsyncIterator[AgentEvent]:
     """Yield AgentEvent objects as the pipeline progresses.
 
@@ -65,12 +66,15 @@ async def stream_pipeline_events(
         target_description: AI system architecture description.
         session_id: Optional session ID; one is generated when missing.
         checkpointer: Optional LangGraph checkpointer for working memory.
+        document: Uploaded document that describes the system, if any.
 
     Yields:
         :class:`AgentEvent` per node transition + start/completed/error.
     """
     resolved_id = session_id or str(uuid4())
     initial_state = _seed_state(target_description, resolved_id)
+    if document is not None:
+        initial_state["document"] = document
 
     yield AgentEvent(
         session_id=resolved_id,
@@ -79,17 +83,17 @@ async def stream_pipeline_events(
         payload={"target_description": target_description[:200]},
     )
 
-    compiled = build_graph(checkpointer, pg_pool=pg_pool)
     config = {"configurable": {"thread_id": resolved_id}}
 
     try:
+        compiled = build_graph(checkpointer, pg_pool=pg_pool, read_document=document is not None)
         async for chunk in compiled.astream(initial_state, config):
             for node_name, node_state in chunk.items():
                 yield AgentEvent(
                     session_id=resolved_id,
                     agent=str(node_name),
                     event_type="node_completed",
-                    payload=_summarise_node_state(node_state),
+                    payload=_summarise_node_state(node_state, str(node_name)),
                 )
     except Exception as exc:  # noqa: BLE001 — funnel all errors into a terminal event
         logger.warning(
@@ -114,7 +118,7 @@ async def stream_pipeline_events(
     )
 
 
-def _summarise_node_state(node_state: Any) -> dict[str, Any]:  # noqa: ANN401
+def _summarise_node_state(node_state: Any, node_name: str = "") -> dict[str, Any]:  # noqa: ANN401
     """Reduce a LangGraph node state delta to a compact, SSE-friendly dict.
 
     LangGraph yields the full ``AgentState`` after each node; sending it
@@ -136,6 +140,12 @@ def _summarise_node_state(node_state: Any) -> dict[str, Any]:  # noqa: ANN401
             summary[f"{key}_count"] = len(value)
         elif isinstance(value, int):
             summary[key] = value
+    if node_name == "reader":
+        checks = [(s, s.document_check) for s in node_state["threat_surfaces"] if s.document_check]
+        summary["severity_changes_count"] = sum(
+            s.severity != check.previous_severity for s, check in checks
+        )
+        summary["document_searches_count"] = sum(len(check.searches) for _, check in checks)
     critic = node_state.get("critic_report")
     if critic is not None and hasattr(critic, "recommendation"):
         summary["critic_recommendation"] = critic.recommendation.value

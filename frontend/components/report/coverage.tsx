@@ -12,7 +12,7 @@ export function Coverage({ score }: { score: number }) {
         <span className="absolute inset-y-0 left-0 bg-ink" style={{ width: `${value}%` }} />
         <span className="absolute -inset-y-2 w-[3px] -translate-x-1/2 bg-sev-high" style={{ left: `${target}%` }} />
       </div>
-      <p className="mt-3 text-[15px] leading-snug text-ink-soft">
+      <p className="mt-3 text-[0.9375rem] leading-snug text-ink-soft">
         {value >= target
           ? `The critic asks for at least ${target}%.`
           : `Below the ${target}% the critic asks for: some categories may be missing.`}

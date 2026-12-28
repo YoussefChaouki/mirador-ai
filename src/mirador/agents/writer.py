@@ -101,6 +101,7 @@ class WriterAgent(AgentBase):
                 critic_report=critic_report,
                 iteration_count=max(1, state["iteration_count"]),
                 metadata=_build_metadata(state),
+                document=state.get("document"),
             )
 
             summary = _summary_from_report(

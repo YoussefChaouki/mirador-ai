@@ -5,7 +5,7 @@ Never redefine these elsewhere; always import from this module.
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 from uuid import uuid4
 
 from langchain_core.messages import BaseMessage
@@ -90,6 +90,65 @@ class FindingResult(BaseModel):
         return round(v, 4)
 
 
+class DocumentPassage(BaseModel):
+    """Piece of a document that describes the system under analysis."""
+
+    id: int | None = None
+    page: int | None = None
+    section: str | None = None
+    content: str
+    withheld: bool = False
+
+
+class SystemDocument(BaseModel):
+    """Uploaded document that describes the system under analysis."""
+
+    id: str
+    filename: str
+    page_count: int | None = None
+    passage_count: int
+    withheld: list[DocumentPassage] = Field(
+        default_factory=list,
+        description="Passages that read like orders to an AI. The model never sees them.",
+    )
+
+
+class DocumentEffect(StrEnum):
+    """What a fact in the document does to the severity of a threat."""
+
+    RAISES = "raises"
+    LOWERS = "lowers"
+    NEUTRAL = "neutral"
+
+
+class DocumentQuote(BaseModel):
+    """Exact words of the document, checked against the source by code."""
+
+    quote: str
+    page: int | None = None
+    section: str | None = None
+    effect: DocumentEffect = DocumentEffect.NEUTRAL
+
+
+class DocumentCheckStatus(StrEnum):
+    DOCUMENTED = "documented"
+    NOT_DOCUMENTED = "not_documented"
+    FAILED = "failed"
+
+
+class DocumentCheck(BaseModel):
+    """What the Reader found about one threat in the system document."""
+
+    status: DocumentCheckStatus
+    previous_severity: Severity
+    reasoning: str | None = None
+    quotes: list[DocumentQuote] = Field(default_factory=list)
+    missing: list[str] = Field(
+        default_factory=list, description="What the document does not say and should."
+    )
+    searches: list[str] = Field(default_factory=list)
+
+
 class ThreatSurface(BaseModel):
     """Attack surface identified by the Analyst."""
 
@@ -103,6 +162,7 @@ class ThreatSurface(BaseModel):
     cvss_score: float | None = Field(default=None, ge=0.0, le=10.0)
     owasp_category: str | None = None
     severity_reasoning: str | None = None
+    document_check: DocumentCheck | None = None
 
     @field_validator("attack_vectors", "mitigations", mode="before")
     @classmethod
@@ -157,6 +217,7 @@ class ThreatReport(BaseModel):
     threat_surfaces: list[ThreatSurface] = Field(min_length=1)
     critic_report: CriticReport
     iteration_count: int = Field(ge=1, le=3)
+    document: SystemDocument | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -201,6 +262,8 @@ class AgentState(TypedDict):
     iteration_count: int
     should_continue: bool
     session_start_time: float
+    # Only set when the user gave a document that describes the system.
+    document: NotRequired[SystemDocument]
 
 
 # ---------------------------------------------------------------------------
@@ -265,6 +328,7 @@ class AnalyzeRequest(BaseModel):
 
     target_description: str = Field(min_length=20, max_length=2000)
     session_id: str | None = None
+    document_id: str | None = None
 
 
 class AgentEvent(BaseModel):

@@ -36,6 +36,11 @@ function sentence(event: AgentEvent): string {
         ? `${covered} and asked for more research.`
         : `${covered} and closed the research.`;
     }
+    case "reader": {
+      const searches = count(event, "document_searches_count") ?? 0;
+      const changes = count(event, "severity_changes_count") ?? 0;
+      return `The reader made ${plural(searches, "search").replace("searchs", "searches")} in your document and changed ${changes === 0 ? "no severity" : changes === 1 ? "1 severity" : `${changes} severities`}.`;
+    }
     case "writer":
       return "The writer assembled the report.";
     default:

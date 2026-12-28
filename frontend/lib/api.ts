@@ -1,4 +1,5 @@
 import {
+  SystemDocument,
   ThreatReport,
   ThreatReportSummary,
   ThreatReportSummaryList,
@@ -96,10 +97,29 @@ export async function listReports(params: ListReportsParams = {}) {
   return jsonFetch(path, undefined, ThreatReportSummaryList);
 }
 
-export function buildStreamUrl(targetDescription: string, sessionId: string): string {
+/** Index a document that describes the system. Errors are written for the user. */
+export async function uploadDocument(file: File, signal?: AbortSignal): Promise<SystemDocument> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch(`${API_BASE}/documents`, { method: "POST", body, signal });
+  if (res.ok) return SystemDocument.parse(await res.json());
+  if (res.status === 413) throw new ApiError(413, "This file is larger than 10 MB.");
+  const detail = res.status === 422 ? ((await res.json()) as { detail?: unknown }).detail : null;
+  throw new ApiError(
+    res.status,
+    typeof detail === "string" ? detail : "The document could not be uploaded. Try again.",
+  );
+}
+
+export function buildStreamUrl(
+  targetDescription: string,
+  sessionId: string,
+  documentId?: string,
+): string {
   const qs = new URLSearchParams({
     target_description: targetDescription,
     session_id: sessionId,
+    ...(documentId && { document_id: documentId }),
   });
   return `${API_BASE}/analyze/stream?${qs.toString()}`;
 }

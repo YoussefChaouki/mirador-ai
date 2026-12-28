@@ -3,28 +3,37 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { AgentName } from "@/lib/schemas";
 import { formatElapsed } from "@/lib/format";
 import { useAnalyzeStream } from "@/lib/use-analyze-stream";
 import { Ascent } from "./ascent";
 import { RunLog } from "./log";
-import { progress } from "./progress";
+import { agents, progress } from "./progress";
 
 const REDIRECT_DELAY_MS = 1600;
 
-const DOING = [
-  "Splitting the target into research tasks",
-  "Searching MITRE ATLAS, arXiv and NVD",
-  "Grouping the evidence into threats",
-  "Checking coverage against the OWASP list",
-  "Writing the report",
-] as const;
+const DOING: Record<AgentName, string> = {
+  planner: "Splitting the target into research tasks",
+  researcher: "Searching MITRE ATLAS, arXiv and NVD",
+  analyst: "Grouping the evidence into threats",
+  critic: "Checking coverage against the OWASP list",
+  reader: "Checking each threat against your document",
+  writer: "Writing the report",
+};
 
-export function LiveRun({ sessionId, target }: { sessionId: string; target: string }) {
-  const state = useAnalyzeStream(target, sessionId);
+interface Props {
+  sessionId: string;
+  target: string;
+  documentId?: string;
+}
+
+export function LiveRun({ sessionId, target, documentId }: Props) {
+  const order = agents(documentId !== undefined);
+  const state = useAnalyzeStream(target, sessionId, documentId);
   const router = useRouter();
   const running = state.status === "connecting" || state.status === "streaming";
   const elapsed = useElapsed(state.startedAt, running);
-  const { active, pass } = progress(state);
+  const { active, pass } = progress(state, order);
 
   // Leave the last step on screen for a moment before opening the report.
   useEffect(() => {
@@ -40,7 +49,7 @@ export function LiveRun({ sessionId, target }: { sessionId: string; target: stri
         ? "The report is ready"
         : state.status === "connecting"
           ? "Starting the agents"
-          : DOING[active];
+          : DOING[order[active] ?? "writer"];
 
   return (
     <>
@@ -56,7 +65,7 @@ export function LiveRun({ sessionId, target }: { sessionId: string; target: stri
           </p>
         </div>
         <div className="mt-6">
-          <Ascent state={state} />
+          <Ascent state={state} order={order} />
         </div>
       </section>
 
@@ -66,7 +75,11 @@ export function LiveRun({ sessionId, target }: { sessionId: string; target: stri
             <p className="font-bold">
               {state.error === "stream lost" ? "The connection to the API was lost." : state.error}
             </p>
-            <p className="mt-1">You can start the same analysis again.</p>
+            <p className="mt-1">
+              {documentId
+                ? "You can try again. A document is kept for 24 hours: after that, upload it again."
+                : "You can start the same analysis again."}
+            </p>
             <button type="button" className="signpost mt-5" onClick={() => window.location.reload()}>
               Try again
             </button>

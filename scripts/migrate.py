@@ -69,6 +69,8 @@ async def grant_app_role(conn: Any, role: str) -> None:  # noqa: ANN401
         f"GRANT USAGE ON SCHEMA public TO {quoted};"
         f"GRANT SELECT ON threat_patterns TO {quoted};"
         f"GRANT SELECT, INSERT, UPDATE ON threat_report_summaries, threat_reports TO {quoted};"
+        "GRANT SELECT, INSERT, DELETE ON system_documents, system_document_passages"
+        f" TO {quoted};"
     )
 
 

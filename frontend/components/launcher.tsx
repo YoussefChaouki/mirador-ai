@@ -1,5 +1,7 @@
 "use client";
 
+import { DocumentField } from "@/components/document-field";
+import type { SystemDocument } from "@/lib/schemas";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
@@ -22,6 +24,8 @@ const HINTS = [
 
 export function Launcher() {
   const [value, setValue] = useState("");
+  const [document, setDocument] = useState<SystemDocument | null>(null);
+  const [reading, setReading] = useState(false);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -29,7 +33,7 @@ export function Launcher() {
   const length = value.trim().length;
   const tooShort = length < MIN_LEN;
   const tooLong = length > MAX_LEN;
-  const disabled = pending || tooShort || tooLong;
+  const disabled = pending || reading || tooShort || tooLong;
 
   function run() {
     if (disabled) return;
@@ -37,7 +41,10 @@ export function Launcher() {
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : Date.now().toString(36);
-    const qs = new URLSearchParams({ target: value.trim() });
+    const qs = new URLSearchParams({
+      target: value.trim(),
+      ...(document && { document: document.id }),
+    });
     startTransition(() => router.push(`/runs/${sessionId}?${qs.toString()}`));
   }
 
@@ -75,6 +82,7 @@ export function Launcher() {
               placeholder="A public support chatbot that reads order history from PostgreSQL and can issue refunds…"
               className="mt-6 block min-h-[220px] w-full resize-y border-2 border-ink bg-white p-4 text-lg leading-normal placeholder:text-ink-soft sm:p-5"
             />
+            <DocumentField document={document} onChange={setDocument} onBusy={setReading} />
             <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
               <button type="submit" disabled={disabled} className="signpost">
                 {pending ? "Starting…" : "Start the analysis"}

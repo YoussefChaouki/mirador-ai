@@ -7,6 +7,7 @@ import type { ThreatReport, ThreatReportSummary } from "@/lib/schemas";
 import { SEVERITIES, describeBreakdown, surfaces } from "@/lib/severity";
 import { CopyJson } from "./copy-json";
 import { Coverage } from "./coverage";
+import { Withheld } from "./document-findings";
 import { PdfButton } from "./pdf-button";
 import { Threat } from "./threat";
 import { Trail } from "./trail";
@@ -27,7 +28,10 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
     <article>
       <header className="overflow-clip bg-sign pt-8 sm:pt-12">
         <div className="shell">
-          <p>Threat report, {formatDate(report.created_at)}</p>
+          <p>
+            Threat report, {formatDate(report.created_at)}
+            {full?.document && <>, checked against {full.document.filename}</>}
+          </p>
           <h1
             className={
               long
@@ -54,7 +58,7 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
         <div className="shell">
           {full && (
             <ol
-              className="mb-5 hidden text-center text-[15px] leading-tight lg:grid"
+              className="mb-5 hidden text-center text-[0.9375rem] leading-tight lg:grid"
               style={{ gridTemplateColumns: `repeat(${threats.length}, minmax(0, 1fr))` }}
             >
               {threats.map((threat, i) => (
@@ -70,7 +74,7 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
             {report.surface_count} {report.surface_count === 1 ? "threat" : "threats"}:{" "}
             {describeBreakdown(report.severity_breakdown)}
           </p>
-          <p className="text-[15px] text-white/85">
+          <p className="text-[0.9375rem] text-white/85">
             One summit per threat, from the most severe to the least. The higher the summit, the
             more severe the threat.{full && <span className="print:hidden"> Select one to read about it.</span>}
           </p>
@@ -82,6 +86,7 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
         <section>
           {full ? (
             <>
+              {full.document && <Withheld document={full.document} />}
               {threats.map((threat, i) => (
                 <Threat key={threat.id} threat={threat} number={i + 1} />
               ))}
@@ -146,7 +151,7 @@ function SavedSummary({ vectors }: { vectors: string[] }) {
           </li>
         ))}
       </ul>
-      <p className="max-w-[66ch] border-t border-rule pt-5 text-[15px] text-ink-soft">
+      <p className="max-w-[66ch] border-t border-rule pt-5 text-[0.9375rem] text-ink-soft">
         Only a summary was kept for this analysis. Run it again to get each threat with its
         evidence and mitigations.
       </p>

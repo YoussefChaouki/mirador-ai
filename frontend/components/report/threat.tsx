@@ -1,5 +1,6 @@
 import { SeverityMark } from "@/components/ui/summits";
 import { owaspName } from "@/lib/owasp";
+import { DocumentFindings } from "./document-findings";
 import type { FindingResult, ThreatSurface } from "@/lib/schemas";
 
 const SHOWN = 4;
@@ -24,7 +25,15 @@ export function Threat({ threat, number }: { threat: ThreatSurface; number: numb
       </p>
       <p className="mt-4 max-w-[66ch] text-lg leading-snug">{threat.description}</p>
 
-      {threat.severity_reasoning && (
+      {threat.document_check && (
+        <DocumentFindings check={threat.document_check} severity={threat.severity} />
+      )}
+      {threat.severity_reasoning && threat.document_check && (
+        <p className="mt-4 max-w-[66ch] text-[0.9375rem] text-ink-soft">
+          Before reading the document: {threat.severity_reasoning}
+        </p>
+      )}
+      {threat.severity_reasoning && !threat.document_check && (
         <div className="mt-6 max-w-[66ch] bg-sign px-5 py-4 print:break-inside-avoid">
           <h3 className="font-bold">Why this severity</h3>
           <p className="leading-snug">{threat.severity_reasoning}</p>

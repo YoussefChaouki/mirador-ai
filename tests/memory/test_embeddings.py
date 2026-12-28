@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from mirador.exceptions import MemoryLayerError
-from mirador.memory.embeddings import get_openai_embed_fn
+from mirador.memory.embeddings import embed_many, get_openai_embed_fn
 
 
 def _client_returning(vector: list[float]) -> MagicMock:
@@ -41,3 +41,24 @@ async def test_get_openai_embed_fn_wraps_errors_as_memory_layer_error() -> None:
 
     with pytest.raises(MemoryLayerError, match="embedding request failed"):
         await embed("payload")
+
+
+async def test_embed_many_keeps_the_order_across_requests() -> None:
+    async def create(*, model: str, input: list[str]) -> MagicMock:
+        assert len(input) <= 100
+        return MagicMock(data=[MagicMock(embedding=[float(text)]) for text in input])
+
+    client = MagicMock()
+    client.embeddings.create = AsyncMock(side_effect=create)
+
+    vectors = await embed_many([str(i) for i in range(250)], client=client)
+
+    assert vectors == [[float(i)] for i in range(250)]
+    assert client.embeddings.create.await_count == 3
+
+
+async def test_embed_many_wraps_errors() -> None:
+    client = MagicMock()
+    client.embeddings.create = AsyncMock(side_effect=RuntimeError("boom"))
+    with pytest.raises(MemoryLayerError):
+        await embed_many(["a"], client=client)

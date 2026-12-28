@@ -6,6 +6,8 @@ Endpoints
   :class:`ThreatReport`.
 * ``GET /analyze/stream`` — SSE stream of :class:`AgentEvent` payloads
   as the pipeline progresses. Designed for the Next.js frontend.
+* ``POST /documents`` — upload a document that describes the system. Its id
+  can then be given to either of the two endpoints above.
 * ``GET /report/{report_id}`` — fetch a previously persisted
   :class:`ThreatReportSummary` from episodic memory.
 * ``GET /report/{report_id}/full`` — the complete :class:`ThreatReport`,
@@ -29,15 +31,18 @@ from typing import Any
 from uuid import uuid4
 
 import structlog
-from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from mirador.azure_identity import postgres_connect_args
-from mirador.exceptions import AgentError
+from mirador.documents.parser import MAX_BYTES, read_document
+from mirador.documents.store import DocumentStore
+from mirador.exceptions import AgentError, DocumentError, MemoryLayerError
 from mirador.export.word import report_to_word
 from mirador.graph.graph import run_pipeline
 from mirador.graph.streaming import stream_pipeline_events
+from mirador.memory.embeddings import embed_many
 from mirador.memory.episodic import EpisodicMemory
 from mirador.memory.postgres import to_asyncpg_dsn
 from mirador.memory.report_cache import get_full_report_cache, get_report_cache
@@ -48,6 +53,7 @@ from mirador.schemas.models import (
     AnalyzeRequest,
     FocusArea,
     Severity,
+    SystemDocument,
     ThreatReport,
     ThreatReportSummary,
 )
@@ -164,6 +170,41 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    # ----- POST /documents -------------------------------------------------
+
+    @app.post("/documents", response_model=SystemDocument, max_body_size=MAX_BYTES + 64 * 1024)
+    async def upload_document(file: UploadFile, pool: Any = Depends(get_pg_pool)) -> SystemDocument:
+        """Index a document that describes the system, for one day."""
+        if pool is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable")
+        # Browsers may send a path; only the name is shown and stored.
+        filename = (file.filename or "document").replace("\\", "/").rsplit("/", 1)[-1][-120:]
+        try:
+            page_count, passages = await read_document(filename, await file.read())
+            embeddings = await embed_many([f"{p.section or ''}\n{p.content}" for p in passages])
+            return await DocumentStore(pool=pool).add(filename, page_count, passages, embeddings)
+        except DocumentError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+        except MemoryLayerError as exc:
+            logger.warning("document_upload_failed", error=str(exc))
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, "the document could not be indexed"
+            ) from exc
+
+    async def find_document(document_id: str | None, pool: Any) -> SystemDocument | None:
+        """Load the document of a run, before any agent starts."""
+        if document_id is None:
+            return None
+        try:
+            document = await DocumentStore(pool=pool).get(document_id) if pool else None
+        except MemoryLayerError as exc:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable"
+            ) from exc
+        if document is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found or expired")
+        return document
+
     # ----- POST /analyze ---------------------------------------------------
 
     @app.post("/analyze", response_model=ThreatReport)
@@ -174,11 +215,13 @@ def create_app() -> FastAPI:
     ) -> ThreatReport:
         """Run the pipeline end-to-end and return the final report."""
         session_id = request.session_id or str(uuid4())
+        document = await find_document(request.document_id, pool)
         try:
             return await runner(  # type: ignore[no-any-return]
                 request.target_description,
                 session_id=session_id,
                 pg_pool=pool,
+                document=document,
             )
         except AgentError as exc:
             logger.warning(
@@ -198,14 +241,18 @@ def create_app() -> FastAPI:
     async def analyze_stream(
         target_description: str = Query(..., min_length=20, max_length=2000),
         session_id: str | None = Query(default=None),
+        document_id: str | None = Query(default=None),
         streamer: Any = Depends(get_pipeline_streamer),
         pool: Any = Depends(get_pg_pool),
     ) -> StreamingResponse:
         """Stream pipeline progress as Server-Sent Events."""
         resolved_id = session_id or str(uuid4())
+        document = await find_document(document_id, pool)
 
         async def event_source() -> AsyncIterator[bytes]:
-            async for event in streamer(target_description, session_id=resolved_id, pg_pool=pool):
+            async for event in streamer(
+                target_description, session_id=resolved_id, pg_pool=pool, document=document
+            ):
                 yield _format_sse(event)
 
         return StreamingResponse(

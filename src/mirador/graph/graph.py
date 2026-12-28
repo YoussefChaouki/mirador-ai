@@ -10,8 +10,10 @@ from langchain_core.messages import HumanMessage
 from mirador.agents.analyst import AnalystAgent
 from mirador.agents.critic import CriticAgent
 from mirador.agents.planner import PlannerAgent
+from mirador.agents.reader import ReaderAgent
 from mirador.agents.researcher import ResearcherAgent
 from mirador.agents.writer import WriterAgent
+from mirador.documents.store import DocumentStore
 from mirador.exceptions import AgentError
 from mirador.graph.edges import route_after_critic
 from mirador.graph.state import AgentState
@@ -19,7 +21,7 @@ from mirador.memory.embeddings import get_openai_embed_fn
 from mirador.memory.episodic import EpisodicMemory
 from mirador.memory.report_store import ReportStore
 from mirador.memory.semantic import SemanticMemory
-from mirador.schemas.models import ThreatReport
+from mirador.schemas.models import SystemDocument, ThreatReport
 
 logger = structlog.get_logger(__name__)
 
@@ -29,6 +31,7 @@ def build_graph(
     pg_pool: Any = None,  # noqa: ANN401
     *,
     use_episodic: bool = True,
+    read_document: bool = False,
 ) -> Any:  # noqa: ANN401
     """Compile and return the Mirador StateGraph.
 
@@ -42,6 +45,8 @@ def build_graph(
             to no-op behaviour and no ``ThreatReportSummary`` is written.
         use_episodic: Set to ``False`` to neither read nor write past runs,
             so that repeated evaluation runs stay independent.
+        read_document: Add the Reader, which checks each threat against the
+            document in the state. Needs ``pg_pool``.
 
     Returns:
         Compiled StateGraph ready for ainvoke.
@@ -76,8 +81,14 @@ def build_graph(
     graph.add_conditional_edges(
         "critic",
         route_after_critic,
-        {"researcher": "researcher", "writer": "writer"},
+        {"researcher": "researcher", "writer": "reader" if read_document else "writer"},
     )
+    if read_document:
+        if pg_pool is None or embed_fn is None:
+            raise AgentError("Reading a document requires the database")
+        reader = ReaderAgent(store=DocumentStore(pool=pg_pool), embed_fn=embed_fn)
+        graph.add_node("reader", reader.run)
+        graph.add_edge("reader", "writer")
     graph.add_edge("writer", END)
 
     return graph.compile(checkpointer=checkpointer)
@@ -90,6 +101,7 @@ async def run_pipeline(
     pg_pool: Any = None,  # noqa: ANN401
     *,
     use_episodic: bool = True,
+    document: SystemDocument | None = None,
 ) -> ThreatReport:
     """Execute the full Mirador pipeline and return a ThreatReport.
 
@@ -99,6 +111,7 @@ async def run_pipeline(
         checkpointer: Optional LangGraph checkpointer for working memory.
         pg_pool: Optional asyncpg pool, see :func:`build_graph`.
         use_episodic: See :func:`build_graph`.
+        document: Uploaded document that describes the system, if any.
 
     Returns:
         Completed ThreatReport.
@@ -107,7 +120,12 @@ async def run_pipeline(
         AgentError: If the pipeline completes without generating a report.
     """
     resolved_id = session_id or str(uuid4())
-    compiled = build_graph(checkpointer, pg_pool=pg_pool, use_episodic=use_episodic)
+    compiled = build_graph(
+        checkpointer,
+        pg_pool=pg_pool,
+        use_episodic=use_episodic,
+        read_document=document is not None,
+    )
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=target_description)],
@@ -122,6 +140,8 @@ async def run_pipeline(
         "should_continue": True,
         "session_start_time": time.time(),
     }
+    if document is not None:
+        initial_state["document"] = document
     config = {"configurable": {"thread_id": resolved_id}}
 
     logger.info("pipeline_start", session_id=resolved_id, target=target_description[:80])

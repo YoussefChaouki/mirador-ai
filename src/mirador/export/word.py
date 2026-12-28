@@ -19,7 +19,15 @@ from docx.shared import Cm
 from docx.text.paragraph import Paragraph
 
 from mirador.owasp import OWASP_LLM_TOP10, owasp_codes
-from mirador.schemas.models import FindingResult, Severity, ThreatReport, ThreatSurface
+from mirador.schemas.models import (
+    DocumentCheck,
+    DocumentCheckStatus,
+    FindingResult,
+    Severity,
+    SystemDocument,
+    ThreatReport,
+    ThreatSurface,
+)
 
 _SEVERITY_ORDER = list(Severity)  # most severe first
 _OVERVIEW_WIDTHS = (Cm(8), Cm(2.4), Cm(6))
@@ -43,6 +51,8 @@ def report_to_word(report: ThreatReport) -> bytes:
         f"{date}. {len(surfaces)} {'threat' if len(surfaces) == 1 else 'threats'}. "
         f"OWASP coverage: {report.critic_report.overall_score:.0%}."
     )
+    if report.document:
+        _document(doc, report.document)
     _overview(doc, surfaces)
     for number, surface in enumerate(surfaces, start=1):
         _surface(doc, number, surface)
@@ -53,6 +63,17 @@ def report_to_word(report: ThreatReport) -> bytes:
     out = BytesIO()
     doc.save(out)
     return out.getvalue()
+
+
+def _document(doc: WordDocument, document: SystemDocument) -> None:
+    doc.add_paragraph(_clean(f"Checked against {document.filename}."))
+    if document.withheld:
+        pages = sorted({p.page for p in document.withheld if p.page})
+        where = f" (page {', '.join(map(str, pages))})" if pages else ""
+        doc.add_paragraph(
+            f"Warning: this document contains text that reads like orders to an AI{where}. "
+            "The analysis did not use it."
+        )
 
 
 def _overview(doc: WordDocument, surfaces: list[ThreatSurface]) -> None:
@@ -78,8 +99,11 @@ def _surface(doc: WordDocument, number: int, surface: ThreatSurface) -> None:
     if owasp := _owasp(surface):
         line.add_run(f"  {owasp}")
     doc.add_paragraph(_clean(surface.description))
+    if surface.document_check:
+        _document_check(doc, surface, surface.document_check)
     if surface.severity_reasoning:
-        doc.add_heading("Why this severity", level=2)
+        checked = surface.document_check is not None
+        doc.add_heading("Before reading the document" if checked else "Why this severity", level=2)
         doc.add_paragraph(_clean(surface.severity_reasoning))
     if surface.attack_vectors:
         doc.add_heading("Attack paths", level=2)
@@ -89,6 +113,34 @@ def _surface(doc: WordDocument, number: int, surface: ThreatSurface) -> None:
     doc.add_heading("Evidence", level=2)
     for finding in surface.evidence:
         _evidence(doc.add_paragraph(style="List Bullet"), finding)
+
+
+def _document_check(doc: WordDocument, surface: ThreatSurface, check: DocumentCheck) -> None:
+    doc.add_heading("What your document says", level=2)
+    doc.add_paragraph(_clean(document_verdict(surface, check)))
+    for quote in check.quotes:
+        place = f"page {quote.page}" if quote.page else quote.section
+        doc.add_paragraph(
+            _clean(f"“{quote.quote}”" + (f" ({place})" if place else "")), style="List Bullet"
+        )
+    if check.missing:
+        doc.add_paragraph("Not in the document:")
+        _bullets(doc, check.missing)
+
+
+def document_verdict(surface: ThreatSurface, check: DocumentCheck) -> str:
+    """Say in a sentence or two what the document changed."""
+    if check.status is DocumentCheckStatus.FAILED:
+        return "This threat could not be checked against the document."
+    if check.status is DocumentCheckStatus.NOT_DOCUMENTED:
+        return "The document says nothing usable about this threat, so its severity is unchanged."
+    before, after = check.previous_severity, surface.severity
+    change = (
+        f"Severity changed from {before.value} to {after.value}."
+        if after is not before
+        else f"Severity kept at {after.value}."
+    )
+    return f"{change} {check.reasoning or ''}".strip()
 
 
 def _bullets(doc: WordDocument, items: list[str]) -> None:

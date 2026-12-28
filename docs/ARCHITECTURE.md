@@ -53,6 +53,7 @@ class AgentState(TypedDict):
     threat_report: ThreatReport | None    # rempli par Writer
     iteration_count: int              # incrémenté par Researcher
     should_continue: bool             # routing flag posé par Critic
+    document: NotRequired[SystemDocument]  # document du système, si déposé
 ```
 
 ### Graphe
@@ -77,6 +78,9 @@ graph.add_edge("writer", END)
 
 compiled = graph.compile(checkpointer=RedisSaver(redis_client))
 ```
+
+Si un document décrit le système, le nœud `reader` s'intercale entre `critic` et `writer`.
+Sans document, le graphe est celui ci-dessus.
 
 ### Routing (edges.py)
 ```python
@@ -162,6 +166,20 @@ else:
 ```
 
 **Output :** `CriticReport` avec `gaps[]` explicites (nommés, pas juste un score).
+
+---
+
+### Reader (`src/mirador/agents/reader.py`) — facultatif
+**Responsabilité :** Confronter chaque menace au document déposé, corriger la sévérité et citer la page.
+
+**Flow, pour chaque `ThreatSurface` :**
+1. Le modèle choisit ses recherches, ou conclut. Il peut reformuler, trois tours au plus
+2. `DocumentStore.search` fusionne la recherche par vecteurs et par mots (pgvector + `tsvector`)
+3. Le code vérifie que chaque citation figure mot pour mot dans le passage
+4. La sévérité bouge d'un niveau au plus, et seulement avec une citation vérifiée
+5. Sans citation : `not_documented`, sévérité inchangée
+
+Voir [ADR-0013](adr/0013-system-document-reader.md).
 
 ---
 
@@ -293,6 +311,9 @@ async def analyze(request: AnalyzeRequest) -> ThreatReport:
     session_id = request.session_id or str(uuid4())
     result = await run_mirador_pipeline(request.target_description, session_id)
     return result
+
+# POST /documents — PDF, Markdown ou texte, 10 Mo au plus. Renvoie le SystemDocument,
+# dont l'id se passe ensuite en `document_id` aux deux routes d'analyse.
 
 # GET /analyze/stream — SSE
 @app.get("/analyze/stream")

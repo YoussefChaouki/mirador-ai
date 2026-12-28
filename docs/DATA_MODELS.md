@@ -187,6 +187,20 @@ class ThreatReportSummary(BaseModel):
 
 ---
 
+## Document du système
+
+Facultatif. `ThreatSurface.document_check` et `ThreatReport.document` valent `None` sans document.
+Définitions exactes dans `src/mirador/schemas/models.py`.
+
+| Modèle | Rôle |
+|---|---|
+| `SystemDocument` | Fichier déposé : nom, pages, nombre de passages, passages écartés |
+| `DocumentPassage` | Un passage : page (PDF), section (Markdown), texte, `withheld` |
+| `DocumentCheck` | Verdict du Reader : statut, sévérité d'avant, recherches, citations, manques |
+| `DocumentQuote` | Citation vérifiée mot pour mot, avec son lieu et son effet sur la sévérité |
+
+---
+
 ## LangGraph State
 
 ```python
@@ -213,6 +227,7 @@ class AgentState(TypedDict):
     # Control flow
     iteration_count: int                # incrémenté par Researcher, max=3
     should_continue: bool               # posé par Critic (True=re-research, False=write)
+    document: NotRequired[SystemDocument]  # seulement si un document a été déposé
 ```
 
 ---
@@ -279,13 +294,14 @@ class AnalyzeRequest(BaseModel):
         default=None,
         description="Optionnel — généré automatiquement si absent"
     )
+    document_id: str | None = None      # rendu par POST /documents, valable 24 h
 
 
 class AgentEvent(BaseModel):
     """Payload SSE pour /analyze/stream."""
     session_id: str
     agent: str = Field(
-        description="planner | researcher | analyst | critic | writer"
+        description="planner | researcher | analyst | critic | reader | writer"
     )
     event_type: str = Field(
         description="started | finding | surface | gap | completed | error"
