@@ -6,8 +6,8 @@ import { OWASP } from "@/lib/owasp";
 import { cn } from "@/lib/cn";
 import { LookoutShape } from "./lookout";
 
-// Ranks from left to right. The order only makes a readable skyline.
-const SKYLINE = [6, 3, 9, 1, 7, 4, 10, 2, 8, 5];
+// Ranks from left to right.
+const SKYLINE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 interface Gust {
   x: number;
@@ -56,13 +56,13 @@ const WIDE: LayoutProps = {
   labels: 176,
   tallest: 318,
   shortest: 150,
-  inset: [250, 215],
+  inset: [278, 205],
   angle: -38,
   font: 17,
   spread: 0.74,
   cut: 6.5,
   slope: 128,
-  tower: { x: 92, y: 420, scale: 1.75 },
+  tower: { x: 84, y: 420, scale: 1.75 },
 };
 
 const NARROW: LayoutProps = {
@@ -73,7 +73,7 @@ const NARROW: LayoutProps = {
   labels: 196,
   tallest: 212,
   shortest: 92,
-  inset: [62, 22],
+  inset: [76, 18],
   angle: -90,
   font: 14,
   spread: 0.42,
@@ -93,11 +93,14 @@ function draw(p: LayoutProps) {
     return { rank, ...summit, ...engrave(summit, rank, p.height, { spread: p.spread, cut: p.cut }) };
   });
   return {
-    // Tallest first: they stand behind the others.
-    summits: summits.sort((a, b) => a.rank - b.rank),
+    // Odd ranks stand behind even ones, so the row reads as a range.
+    summits: summits.sort((a, b) => (a.rank % 2 === b.rank % 2 ? a.rank - b.rank : b.rank % 2 - (a.rank % 2))),
     slope: foreground(p.width, p.height + 1, p.slope, 11),
   };
 }
+
+/** The first ranks sink faster on scroll. */
+const sink = (rank: number) => `scroll-sink-${rank <= 3 ? "far" : rank <= 6 ? "mid" : "near"}`;
 
 /** Where the lamp stands in the tower, and the angle from there to a summit. */
 function lamp(p: LayoutProps) {
@@ -150,21 +153,12 @@ function Layout({
                 onSelect(s.rank);
               }
             }}
-            // The first ranks stand further back and sink faster on scroll.
-            className={`summit scroll-sink-${s.rank <= 3 ? "far" : s.rank <= 6 ? "mid" : "near"}`}
+            className={cn("summit", sink(s.rank))}
           >
             <path d={s.body} className={on ? "fill-white" : "summit-body fill-sign"} />
             <path d={s.shade} fill="currentColor" />
             <path d={s.ridge} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
             <path d={`M${s.x} ${p.labels + 6}V${p.height - s.height - 5}`} stroke="currentColor" strokeWidth={on ? 2.5 : 1} />
-            <text
-              transform={`translate(${s.x + (p.angle === -90 ? p.font * 0.34 : 0)} ${p.labels}) rotate(${p.angle})`}
-              fontSize={p.font}
-              fontWeight={on ? 800 : 500}
-              fill="currentColor"
-            >
-              {label}
-            </text>
           </g>
         );
       })}
@@ -185,6 +179,21 @@ function Layout({
             />
           </g>
         </g>
+        {/* Above the beam, which would fade them. */}
+        {drawn.summits.map((s) => (
+          <g key={s.rank} className={sink(s.rank)}>
+            <text
+              aria-hidden
+              onClick={() => onSelect(s.rank)}
+              className="pointer-events-auto cursor-pointer"
+              transform={`translate(${s.x + (p.angle === -90 ? p.font * 0.34 : 0)} ${p.labels}) rotate(${p.angle})`}
+              fontSize={p.font}
+              fontWeight={s.rank === selected ? 800 : 500}
+            >
+              {`${s.rank}. ${OWASP[s.rank - 1]?.name}`}
+            </text>
+          </g>
+        ))}
         {p.gusts.map((g) => (
           <path
             key={g.delay}
@@ -244,8 +253,7 @@ export function Horizon() {
           <div className="max-w-[46ch] text-[15px] leading-snug text-white/85">
             <p>
             Each summit is one of the ten main risks for AI applications, ranked by OWASP in 2026.
-            The highest is number 1. Their order from left to right has no meaning. Select one to
-            see what it is.
+            The highest is number 1, on the left. Select one to see what it is.
             </p>
             <button
               type="button"
