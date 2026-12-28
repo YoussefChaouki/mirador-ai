@@ -21,9 +21,9 @@ deterministically-computed threshold.
 
 ## Why multi-agent?
 
-A single "you are a security expert" prompt produces plausible-sounding but
-shallow threat models: no evidence, flat severity, and whatever OWASP
-categories the model happens to remember. Mirador splits the job across five
+A single "you are a security expert" prompt produces a plausible
+threat model, but without a source behind any threat and without a check of
+what it left out. Mirador splits the job across five
 LangGraph nodes sharing one typed `AgentState`, with a bounded feedback loop
 between Critic and Researcher:
 

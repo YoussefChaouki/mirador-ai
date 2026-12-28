@@ -38,14 +38,6 @@ export function Nav() {
             </Link>
           );
         })}
-        <a
-          href="https://github.com/YoussefChaouki/mirador-ai"
-          target="_blank"
-          rel="noreferrer noopener"
-          className="hidden py-2.5 font-semibold decoration-[3px] underline-offset-[7px] hover:underline min-[380px]:block"
-        >
-          GitHub
-        </a>
       </nav>
     </header>
   );

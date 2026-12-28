@@ -84,6 +84,13 @@
 .summit:focus-visible path[stroke] {
   stroke-width: 4;
 }
+.summit-name:hover,
+.summit-name:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  outline: none;
+}
 
 /* The threats of a report come out of the ground when it opens. */
 .summit-rise {
@@ -93,16 +100,6 @@
 @keyframes rise {
   from {
     transform: translateY(300px);
-  }
-}
-@keyframes grow {
-  from {
-    transform: scaleX(0);
-  }
-}
-@keyframes appear {
-  from {
-    opacity: 0;
   }
 }
 @keyframes sink {
@@ -212,17 +209,6 @@
   }
   .scroll-rise {
     view-timeline: --rise;
-  }
-  .scroll-grow {
-    transform-origin: left;
-    animation: grow linear backwards;
-    animation-timeline: view();
-    animation-range: cover 8% cover 32%;
-  }
-  .scroll-fade {
-    animation: appear linear backwards;
-    animation-timeline: view();
-    animation-range: cover 26% cover 36%;
   }
   [class*="scroll-sink"] {
     animation: sink linear forwards;

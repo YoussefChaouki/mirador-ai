@@ -23,7 +23,7 @@ Colors and type sizes live in `tailwind.config.ts`.
 
 | Route                | Purpose                                                                |
 | -------------------- | ---------------------------------------------------------------------- |
-| `/`                  | Presentation, one recorded run, evaluation results.                    |
+| `/`                  | Product page: example report, how it works.                            |
 | `/analyze`           | Description of the target, starts a run.                               |
 | `/runs/[id]`         | Live run: agent at work, results so far, log (SSE).                    |
 | `/reports/[id]`      | Summary of a completed run.                                            |
