@@ -9,12 +9,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from mirador.agents.reader import ReaderAgent
+from mirador.agents.reader import ReaderAgent, _merge_repeats
 from mirador.exceptions import AgentError, MemoryLayerError
 from mirador.schemas.models import (
     AgentState,
+    DocumentCheck,
     DocumentCheckStatus,
+    DocumentEffect,
     DocumentPassage,
+    DocumentQuote,
     Severity,
     SystemDocument,
     ThreatSurface,
@@ -286,3 +289,50 @@ async def test_a_threat_without_a_checked_quote_is_not_added(
     assert len(out["threat_surfaces"]) == 1
     assert out["critic_report"] is not None
     assert out["critic_report"].overall_score == 0.5
+
+
+def _checked(name: str, severity: Severity, *quotes: str) -> ThreatSurface:
+    return ThreatSurface(
+        name=name,
+        description="A description that is long enough for the model.",
+        severity=severity,
+        attack_vectors=[name],
+        mitigations=[f"Fix {name}"],
+        found_in_document=True,
+        document_check=DocumentCheck(
+            status=DocumentCheckStatus.DOCUMENTED,
+            previous_severity=severity,
+            quotes=[DocumentQuote(quote=q, effect=DocumentEffect.RAISES) for q in quotes],
+        ),
+    )
+
+
+def test_a_found_threat_that_repeats_another_completes_it() -> None:
+    known = _checked("leak", Severity.HIGH, "one index", "other candidates", "full text")
+    new = _checked("shared", Severity.HIGH, "one index", "no filter", "other candidates")
+
+    [merged] = _merge_repeats([known], [new])
+
+    assert merged.name == "leak"
+    assert merged.mitigations == ["Fix leak", "Fix shared"]
+    assert merged.document_check is not None
+    assert [q.quote for q in merged.document_check.quotes] == [
+        "one index",
+        "other candidates",
+        "full text",
+        "no filter",
+    ]
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        _checked("one shared fact", Severity.LOW, "one index"),
+        _checked("mostly new", Severity.LOW, "one index", "full text", "raw page", "no log"),
+        _checked("more severe", Severity.CRITICAL, "one index", "full text"),
+    ],
+    ids=lambda t: t.name,
+)
+def test_a_distinct_threat_stays_apart(new: ThreatSurface) -> None:
+    known = _checked("leak", Severity.HIGH, "one index", "full text")
+    assert _merge_repeats([known], [new]) == [known, new]

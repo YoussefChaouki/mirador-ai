@@ -7,6 +7,7 @@ import structlog
 
 from mirador.azure_identity import openai_client_args
 from mirador.observability.langfuse import get_langfuse_handler
+from mirador.observability.usage import usage_counter
 from mirador.schemas.models import AgentState
 from mirador.settings import get_settings
 
@@ -49,11 +50,12 @@ class AgentBase(ABC):
     def _callbacks(self, state: AgentState) -> list[Any]:
         """Return the callback list to pass to ``llm.ainvoke(config=...)``.
 
-        Always returns a single-element list with either the real Langfuse
-        handler or :class:`NullCallbackHandler` — never an empty list — so
-        Langfuse instrumentation is uniform across iterations and agents.
+        The token counter, and either the real Langfuse handler or
+        :class:`NullCallbackHandler`, so that instrumentation is uniform
+        across iterations and agents.
         """
-        return [get_langfuse_handler(state["session_id"])]
+        session_id = state["session_id"]
+        return [get_langfuse_handler(session_id), usage_counter(session_id)]
 
     def _invoke_config(
         self,

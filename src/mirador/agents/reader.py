@@ -129,7 +129,8 @@ class ReaderAgent(AgentBase):
             asyncio.gather(*(check(s) for s in state["threat_surfaces"])),
             self.find_missed_threats(state) if critic_report else _nothing(),
         )
-        update: dict[str, Any] = {"threat_surfaces": sorted([*checked, *found], key=_rank)}
+        threats = _merge_repeats(checked, found)
+        update: dict[str, Any] = {"threat_surfaces": sorted(threats, key=_rank)}
         if critic_report:
             update["critic_report"] = count_new_threats(critic_report, found)
         return cast(AgentState, {**state, **update})
@@ -288,6 +289,47 @@ class ReaderAgent(AgentBase):
 
 async def _nothing() -> list[ThreatSurface]:
     return []
+
+
+def _merge_repeats(checked: list[ThreatSurface], found: list[ThreatSurface]) -> list[ThreatSurface]:
+    """Add the found threats to the others, or to the one that already tells the same story.
+
+    Two threats are the same when most of the quotes behind the new one, and two
+    at least, also raise the other. One shared fact can serve two distinct threats.
+    A new threat is never folded into a less severe one.
+    """
+    threats = list(checked)
+    for new in found:
+        facts = _raising_quotes(new)
+        shared = [len(facts & _raising_quotes(t)) for t in threats]
+        best = max(range(len(threats)), key=shared.__getitem__, default=None)
+        if (
+            best is None
+            or shared[best] < 2
+            or shared[best] * 3 < len(facts) * 2
+            or SEVERITY_ORDER.index(threats[best].severity) < SEVERITY_ORDER.index(new.severity)
+        ):
+            threats.append(new)
+            continue
+        host = threats[best]
+        assert host.document_check and new.document_check  # noqa: S101 - they share quotes
+        known = {q.quote for q in host.document_check.quotes}
+        extra = [q for q in new.document_check.quotes if q.quote not in known]
+        threats[best] = host.model_copy(
+            update={
+                "attack_vectors": [*host.attack_vectors, *new.attack_vectors],
+                "mitigations": [*host.mitigations, *new.mitigations],
+                "document_check": host.document_check.model_copy(
+                    update={"quotes": [*host.document_check.quotes, *extra]}
+                ),
+            }
+        )
+    return threats
+
+
+def _raising_quotes(surface: ThreatSurface) -> set[str]:
+    quotes = surface.document_check.quotes if surface.document_check else []
+    return {q.quote for q in quotes if q.effect is DocumentEffect.RAISES}
 
 
 def _rank(surface: ThreatSurface) -> tuple[int, int]:

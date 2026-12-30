@@ -398,7 +398,7 @@ async def test_langfuse_handler_attached_when_available() -> None:
         await CriticAgent(llm=llm).run(_state())
 
     for cfg in llm.configs:
-        assert cfg["callbacks"] == [sentinel]
+        assert sentinel in cfg["callbacks"]
 
 
 async def test_filter_unparseable_falls_back_to_all_categories() -> None:

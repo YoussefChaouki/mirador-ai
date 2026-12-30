@@ -57,6 +57,10 @@ def report_to_word(report: ThreatReport) -> bytes:
         f"{date}. {len(surfaces)} {'threat' if len(surfaces) == 1 else 'threats'}. "
         f"OWASP coverage: {int(report.critic_report.overall_score * 100 + 0.5)}%."
     )
+    applicable = report.critic_report.applicable_categories
+    left_out = [c.name for c in OWASP_LLM_TOP10.values() if c.code not in applicable]
+    if applicable and left_out:
+        doc.add_paragraph(f"Not counted, judged not applicable: {', '.join(left_out)}.")
     if report.document:
         _document(doc, report.document)
     _overview(doc, surfaces)

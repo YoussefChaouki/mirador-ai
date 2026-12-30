@@ -23,25 +23,27 @@ export function DocumentFindings({
   const changed = check.status === "documented" && check.previous_severity !== severity;
   return (
     <div className="mt-6 max-w-[66ch] bg-sign px-5 py-4 [box-decoration-break:clone]">
-      <h3 className="font-bold">What your document says</h3>
-      {check.status === "failed" ? (
-        <p>This threat could not be checked against the document. Its severity is unchanged.</p>
-      ) : check.status === "not_documented" ? (
-        <p>Nothing usable about this threat, so its severity is unchanged.</p>
-      ) : (
-        <p className="leading-snug">
-          {found ? (
-            <strong>Found in your document.</strong>
-          ) : changed ? (
-            <strong>
-              Severity changed from {check.previous_severity} to {severity}.
-            </strong>
-          ) : (
-            <strong>Severity kept at {severity}.</strong>
-          )}{" "}
-          {check.reasoning}
-        </p>
-      )}
+      <div className="print:break-inside-avoid">
+        <h3 className="font-bold">What your document says</h3>
+        {check.status === "failed" ? (
+          <p>This threat could not be checked against the document. Its severity is unchanged.</p>
+        ) : check.status === "not_documented" ? (
+          <p>Nothing usable about this threat, so its severity is unchanged.</p>
+        ) : (
+          <p className="leading-snug">
+            {found ? (
+              <strong>Found in your document.</strong>
+            ) : changed ? (
+              <strong>
+                Severity changed from {check.previous_severity} to {severity}.
+              </strong>
+            ) : (
+              <strong>Severity kept at {severity}.</strong>
+            )}{" "}
+            {check.reasoning}
+          </p>
+        )}
+      </div>
 
       {check.quotes.map((quote, i) => (
         <figure key={i} className="mt-3 border-l-[3px] border-ink pl-4 print:break-inside-avoid">
@@ -54,7 +56,7 @@ export function DocumentFindings({
       ))}
 
       {check.missing.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-3 print:break-inside-avoid">
           <p className="font-semibold">Not in the document</p>
           <ul className="list-disc pl-5 leading-snug">
             {check.missing.map((item) => (

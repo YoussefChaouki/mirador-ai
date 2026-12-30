@@ -91,7 +91,7 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
                 <Threat key={threat.id} threat={threat} number={i + 1} />
               ))}
               {gaps.length > 0 && (
-                <div className="border-t-[3px] border-ink pt-6">
+                <div className="border-t-[3px] border-ink pt-6 print:break-inside-avoid">
                   <h2 className="text-section">What the analysis may have missed</h2>
                   <ul className="mt-4 list-disc space-y-1.5 pl-5">
                     {gaps.map((gap) => (
@@ -107,7 +107,7 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
         </section>
 
         <aside className="space-y-8 print:mt-10 print:grid print:grid-cols-3 print:gap-x-10 print:space-y-0 print:break-inside-avoid">
-          {typeof report.overall_critic_score === "number" && <Coverage score={report.overall_critic_score} />}
+          {typeof report.overall_critic_score === "number" && <Coverage score={report.overall_critic_score} applicable={full?.critic_report.applicable_categories} />}
           {report.focus_areas_covered.length > 0 && (
             <div>
               <h2 className="font-bold">Areas examined</h2>

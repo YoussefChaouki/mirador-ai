@@ -61,6 +61,10 @@ so that document is not an independent test of it.
 - Three runs of the same threat are not three independent cases.
 - The severity moves by one level at most, by design. The malicious package starts
   two levels too high, so no method can get it right.
+- Discovery looks only at the categories no threat covers, for one weakness each. A second
+  weakness in a covered category can stay unseen.
+- Found threats that repeat another one are merged after this step, which the discovery
+  figures do not include.
 - In the severity test the threats are given. In a real run they come from the Analyst.
 
 ## By threat

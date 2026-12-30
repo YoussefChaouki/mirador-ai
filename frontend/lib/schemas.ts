@@ -89,6 +89,7 @@ export const CriticReport = z.object({
   bias_warnings: z.array(z.string()).default([]),
   recommendation: RecommendationEnum,
   re_research_tasks: z.array(z.unknown()).default([]),
+  applicable_categories: z.array(z.string()).default([]),
 });
 export type CriticReport = z.infer<typeof CriticReport>;
 

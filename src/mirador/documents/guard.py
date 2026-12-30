@@ -61,11 +61,15 @@ def source_quote(passage: str, quote: str) -> str | None:
     match = re.search(rf"(?<!\w){pattern}(?!\w)", folded)
     if match is None:
         return None
-    end = match.end()
+    start, end = match.span()
+    # A line break only follows a heading, which is not part of the sentence.
+    heading_end = passage.rfind("\n", start, end) + 1
+    if end - heading_end >= _MIN_QUOTE_CHARS:
+        start = max(start, heading_end)
     rest = _SENTENCE_END.search(passage, end)
-    if rest and rest.end() - end <= _MAX_COMPLETION_CHARS:
+    if rest and rest.end() - end <= _MAX_COMPLETION_CHARS and "\n" not in passage[end : rest.end()]:
         end = rest.end()
-    return re.sub(r"\s+", " ", passage[match.start() : end]).strip()
+    return re.sub(r"\s+", " ", passage[start:end]).strip()
 
 
 _MIN_QUOTE_CHARS = 12

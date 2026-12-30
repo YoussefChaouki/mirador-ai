@@ -99,3 +99,10 @@ def test_split_keeps_every_sentence_and_overlaps() -> None:
 
 def test_split_cuts_text_without_sentences() -> None:
     assert [len(p) for p in split_text("x" * 2500)] == [1000, 1000, 500]
+
+
+def test_only_headings_keep_their_line_break() -> None:
+    page = "Data and access\nSearch index\nAll files share one index. The\nsearch has no filter.\n"
+    assert split_text(page) == [
+        "Data and access\nSearch index\nAll files share one index. The search has no filter."
+    ]

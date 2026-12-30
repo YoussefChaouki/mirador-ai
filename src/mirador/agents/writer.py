@@ -5,7 +5,7 @@ Pipeline:
        :class:`ThreatSurface` (the schema enforces ``min_length=1``, but
        we surface it as :class:`AgentError` for friendlier graph errors).
     2. Build the :class:`ThreatReport` with computed metadata
-       (approximate token count, finding/surface counts).
+       (token count, cost, finding/surface counts).
     3. Derive a :class:`ThreatReportSummary` and persist it to
        :class:`EpisodicMemory` so future runs benefit from the precedent.
        The full report goes to :class:`ReportStore` for the report page.
@@ -21,14 +21,13 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any, cast
 
-import tiktoken
-
 from mirador.agents.base import AgentBase
 from mirador.exceptions import AgentError, MemoryLayerError
 from mirador.memory.episodic import EpisodicMemory
 from mirador.memory.report_cache import get_full_report_cache, get_report_cache
 from mirador.memory.report_store import ReportStore
 from mirador.observability.langfuse import start_span
+from mirador.observability.usage import collect_usage
 from mirador.schemas.models import (
     AgentState,
     FindingResult,
@@ -44,16 +43,6 @@ from mirador.schemas.models import (
 EmbedFn = Callable[[str], Awaitable[list[float]]]
 
 _MAX_TOP_VECTORS = 5
-
-# GPT-4o pricing per 1M tokens — input vs. output. Will be replaced by
-# Langfuse-reported real token counts in S6.T1.
-_GPT4O_INPUT_USD_PER_1M = 5.00
-_GPT4O_OUTPUT_USD_PER_1M = 15.00
-_INPUT_RATIO = 0.70  # conservative split until Langfuse provides exact counts
-_OUTPUT_RATIO = 1.0 - _INPUT_RATIO
-
-_ENCODING_NAME = "cl100k_base"  # matches GPT-4o
-_encoding = tiktoken.get_encoding(_ENCODING_NAME)
 
 
 class WriterAgent(AgentBase):
@@ -161,40 +150,17 @@ class WriterAgent(AgentBase):
 
 
 def _build_metadata(state: AgentState) -> dict[str, Any]:
-    """Compute a metadata dict with token/cost/latency/source telemetry.
-
-    Token counts ignore per-message overhead; pricing splits 70/30 between
-    input and output. Real per-call accounting lands in S6.T1 via Langfuse.
-    """
-    total_tokens = _count_message_tokens(state["messages"])
+    """Compute a metadata dict with token/cost/latency/source telemetry."""
+    total_tokens, cost = collect_usage(state["session_id"])
     return {
         "total_tokens": total_tokens,
-        "estimated_cost_usd": _estimate_cost_usd(total_tokens),
+        "estimated_cost_usd": cost,
         "latency_seconds": _latency_seconds(state),
         "source_breakdown": _source_breakdown(state["findings"]),
         "iteration_count": state["iteration_count"],
         "finding_count": len(state["findings"]),
         "surface_count": len(state["threat_surfaces"]),
     }
-
-
-def _count_message_tokens(messages: list[Any]) -> int:
-    total = 0
-    for msg in messages:
-        content = getattr(msg, "content", "")
-        if not content:
-            continue
-        total += len(_encoding.encode(str(content)))
-    return total
-
-
-def _estimate_cost_usd(total_tokens: int) -> float:
-    input_tokens = total_tokens * _INPUT_RATIO
-    output_tokens = total_tokens * _OUTPUT_RATIO
-    cost = (
-        input_tokens * _GPT4O_INPUT_USD_PER_1M + output_tokens * _GPT4O_OUTPUT_USD_PER_1M
-    ) / 1_000_000
-    return round(cost, 6)
 
 
 def _latency_seconds(state: AgentState) -> float:

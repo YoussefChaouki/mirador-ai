@@ -57,6 +57,10 @@ unique la remplacera. Détails dans [EVAL_READER](../EVAL_READER.md).
   autrement passe. L'évaluation contient un piège écrit pour cela.
 - Un texte invisible dans un PDF (blanc sur blanc) est lu comme le reste, sans être signalé.
 - Le document est cru sur parole : Mirador ne vérifie pas que la mesure décrite existe.
+- La recherche de menaces oubliées ne porte que sur les catégories OWASP sans menace, et en ajoute
+  une au plus par catégorie. Une faille secondaire dans une catégorie déjà couverte peut manquer :
+  sur un essai réel, des données jamais effacées de l'index vectoriel n'ont pas été relevées.
+- Une menace trouvée est fondue dans une autre quand elles partagent l'essentiel de leurs citations.
 - Les PDF scannés sont refusés, faute de reconnaissance de caractères.
 - Les citations restent dans le rapport après l'effacement du document.
 - L'API n'a pas de connexion propre : l'accès est protégé par le frontend (ADR-0012).

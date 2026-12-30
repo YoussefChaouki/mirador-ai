@@ -23,7 +23,6 @@ dependencies = [
     "mcp>=1.10,<2",
     "httpx>=0.27",
     "tenacity>=8.3",
-    "tiktoken>=0.7",
     # Runtime deps of mcp_servers/, which run via sys.executable in this env.
     "numpy>=1.26",
     "pyyaml>=6.0",

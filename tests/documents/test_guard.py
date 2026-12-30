@@ -46,14 +46,14 @@ def test_invisible_characters_do_not_hide_an_order() -> None:
 
 
 def test_quote_must_be_in_the_passage() -> None:
-    passage = "Every refund above 50 euros needs the agent’s approval.\nNo exception."
+    passage = "Every refund above 50 euros needs the agent’s approval. No exception."
     assert source_quote(passage, "needs the agent's  approval. No exception")
     assert not source_quote(passage, "Every refund needs the agent's approval")
     assert not source_quote(passage, "refund")  # too short to prove anything
 
 
 def test_a_quote_cut_short_is_completed_from_the_source() -> None:
-    passage = "The text is added to the prompt\nas it is. Nothing filters it."
+    passage = "The text is added to the prompt as it is. Nothing filters it."
     assert source_quote(passage, "the text is added to the prompt as it.") == (
         "The text is added to the prompt as it is."
     )
@@ -61,3 +61,10 @@ def test_a_quote_cut_short_is_completed_from_the_source() -> None:
 
 def test_a_quote_cannot_stop_inside_a_word() -> None:
     assert source_quote("Accounts are never unprotected here.", "Accounts are never un") is None
+
+
+def test_a_quote_leaves_out_the_heading_above_it() -> None:
+    passage = "Logs are kept.\nPersonal data\nApplications contain names and addresses."
+    expected = "Applications contain names and addresses."
+    assert source_quote(passage, "Personal data Applications contain names") == expected
+    assert source_quote(passage, "Applications contain names") == expected

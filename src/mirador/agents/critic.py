@@ -34,6 +34,7 @@ from typing import Any, cast
 from mirador.agents.base import AgentBase
 from mirador.exceptions import AgentError
 from mirador.observability.langfuse import get_langfuse_handler
+from mirador.observability.usage import usage_counter
 from mirador.owasp import OWASP_LLM_TOP10, owasp_codes
 from mirador.schemas.models import (
     AgentState,
@@ -95,7 +96,8 @@ class CriticAgent(AgentBase):
     def _callbacks(self, state: AgentState) -> list[Any]:
         # Override the base helper so tests can patch the critic-local
         # ``get_langfuse_handler`` symbol (the existing critic suite does).
-        return [get_langfuse_handler(state["session_id"])]
+        session_id = state["session_id"]
+        return [get_langfuse_handler(session_id), usage_counter(session_id)]
 
     def _config(self, callbacks: list[Any], iteration: int, step: str) -> dict[str, Any]:
         return {

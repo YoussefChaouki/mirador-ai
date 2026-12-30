@@ -26,6 +26,7 @@ _PARSER_ENV = {"PATH", "PYTHONPATH", "LANG", "SYSTEMROOT"}
 _TEXT_SUFFIXES = {".md", ".markdown", ".txt"}
 _PASSAGE_CHARS = 1000
 _OVERLAP_CHARS = 150
+_HEADING_CHARS = 60
 
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 _SENTENCE_END = re.compile(r"(?<=[.!?;:])\s+|\n+")
@@ -70,11 +71,18 @@ async def read_document(filename: str, content: bytes) -> tuple[int | None, list
 
 
 def split_text(text: str) -> list[str]:
-    """Cut a text into passages of about 1000 characters, with some overlap."""
+    """Cut a text into passages of about 1000 characters, with some overlap.
+
+    The only line breaks left are those that follow a heading.
+    """
     units: list[str] = []
-    for sentence in _SENTENCE_END.split(text):
-        sentence = re.sub(r"\s+", " ", sentence).strip()
-        units += [sentence[i : i + _PASSAGE_CHARS] for i in range(0, len(sentence), _PASSAGE_CHARS)]
+    for line, is_heading in _lines(text):
+        for sentence in _SENTENCE_END.split(line):
+            sentence = re.sub(r"\s+", " ", sentence).strip()
+            pieces = range(0, len(sentence), _PASSAGE_CHARS)
+            units += [sentence[i : i + _PASSAGE_CHARS] for i in pieces]
+        if is_heading:
+            units[-1] += "\n"
 
     passages: list[str] = []
     current: list[str] = []
@@ -89,7 +97,29 @@ def split_text(text: str) -> list[str]:
         current.append(unit)
     if current:
         passages.append(" ".join(current))
-    return passages
+    return [p.replace("\n ", "\n").strip() for p in passages]
+
+
+def _lines(text: str) -> list[tuple[str, bool]]:
+    """Return each line, and whether it looks like a heading.
+
+    A PDF gives no structure. A heading is short, has no final punctuation, and
+    stands between the end of a sentence and the start of another.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    result: list[tuple[str, bool]] = []
+    after_a_break = True
+    for line, following in zip(lines, [*lines, ""][1:], strict=True):
+        is_heading = (
+            after_a_break
+            and len(line) <= _HEADING_CHARS
+            and line[0].isupper()
+            and line[-1].isalnum()
+            and following[:1].isupper()
+        )
+        result.append((line, is_heading))
+        after_a_break = is_heading or line[-1] in ".!?:"
+    return result
 
 
 def _markdown_sections(text: str) -> list[Block]:
