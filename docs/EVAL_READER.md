@@ -36,8 +36,8 @@ When the document says nothing about a threat, the severity did not move in any 
 
 - The documents are fictional, and one author wrote them, the threats and the answers.
 - Three runs of the same threat are not three independent cases.
-- The severity moves by one level at most, by design. Two threats that start two levels
-  too high therefore cannot be corrected fully.
+- The severity moves by one level at most, by design. The malicious package starts
+  two levels too high, so no method can get it right.
 - The threats are given to the Reader. In a real run they come from the Analyst.
 
 ## By threat
