@@ -1,8 +1,9 @@
 """Reader agent — checks each threat against the document describing the system.
 
-For each :class:`ThreatSurface`, the model works in turns. It either searches
-the document (its own questions, reworded when the passages do not answer them)
-or concludes. Code then decides what the conclusion is worth:
+For each :class:`ThreatSurface`, code searches the document with the text of the
+threat and the model concludes. The model can be allowed to search again, with
+its own questions, but the measurements showed no gain (ADR-0013). Code then
+decides what the conclusion is worth:
 
 * a quote counts only when its exact words are in the passage it names;
 * the severity moves only when a checked quote supports that direction;
@@ -46,7 +47,9 @@ from mirador.schemas.models import (
 )
 from mirador.settings import get_settings
 
-MAX_SEARCH_ROUNDS = 3
+# The first round is made by code. Above 1, the model can ask for others.
+MAX_SEARCH_ROUNDS = 1
+_FIRST_PASSAGES = 8
 _QUERIES_PER_ROUND = 3
 _PASSAGES_PER_QUERY = 4
 # One correction per threat, for an unreadable answer or an altered quote.
@@ -197,8 +200,11 @@ class ReaderAgent(AgentBase):
         self, surface: ThreatSurface, document: SystemDocument, state: AgentState
     ) -> ThreatSurface:
         passages: dict[str, DocumentPassage] = {}
-        searches: list[str] = []
-        rounds = corrections = 0
+        # The words of the threat found the right section more often than the
+        # queries of the model, which look for the rule and miss its exceptions.
+        searches = [f"{surface.name}. {surface.description}"]
+        await self._search(document.id, searches[0], passages, _FIRST_PASSAGES)
+        rounds, corrections = 1, 0
         remark = ""
 
         while True:
@@ -219,12 +225,11 @@ class ReaderAgent(AgentBase):
                 remark = "Your last answer was not the JSON object described below."
                 continue
 
-            if turn.action == "search" or rounds == 0:
+            if turn.action == "search":
                 if must_conclude:
                     turn = _Turn(action="conclude")  # it never found an answer
                 else:
-                    # A conclusion before any search is a guess: search first.
-                    queries = [q.strip() for q in turn.queries if q.strip()] or [surface.name]
+                    queries = [q.strip() for q in turn.queries if q.strip()]
                     new = [q for q in queries[:_QUERIES_PER_ROUND] if q not in searches]
                     for query in new:
                         await self._search(document.id, query, passages)
@@ -273,13 +278,15 @@ class ReaderAgent(AgentBase):
         return [p for i, p in enumerate(points, start=1) if i not in answered]
 
     async def _search(
-        self, document_id: str, query: str, passages: dict[str, DocumentPassage]
+        self,
+        document_id: str,
+        query: str,
+        passages: dict[str, DocumentPassage],
+        limit: int = _PASSAGES_PER_QUERY,
     ) -> None:
         embedding = await self._embed_fn(query)
         known = {p.id for p in passages.values()}
-        for passage in await self._store.search(
-            document_id, query, embedding, limit=_PASSAGES_PER_QUERY
-        ):
+        for passage in await self._store.search(document_id, query, embedding, limit=limit):
             if passage.id not in known:
                 passages[f"P{len(passages) + 1}"] = passage
 
@@ -496,7 +503,7 @@ def _build_prompt(
             f"Current severity: {surface.severity.value}. It was set without the document: "
             f"{surface.severity_reasoning or 'no reason given'}",
             SEVERITY_RUBRIC,
-            f"Searches made so far: {searches}" if searches else "No search made yet.",
+            f"Searches made so far: {searches}",
             f"Passages found:\n{_render(passages)}" if passages else "",
             _DATA_ONLY,
             _CONCLUDE_ONLY if must_conclude else _SEARCH_OR_CONCLUDE,
@@ -512,8 +519,7 @@ Choose ONE action and return ONLY its JSON object.
 
 To search the document, when the passages do not settle the severity yet:
 {"action": "search", "queries": ["...", "..."]}
-Give 1 to 3 short queries, in the language of the passages, or of the system summary \
-while you have none. Ask what would change \
+Give 1 to 3 short queries, in the language of the passages. Ask what would change \
 the severity of THIS threat: who can reach the component, which rights it has, which \
 control stops the attack, what data is exposed. If a query found nothing useful, use \
 the words the document would use, not the same query again.

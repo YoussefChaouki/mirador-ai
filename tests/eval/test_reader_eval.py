@@ -73,4 +73,4 @@ def test_the_long_report_covers_every_method() -> None:
         for c in LONG_CASES
     ]
     text = long_report(checks)
-    assert "| Agent | scattered | 100% (9/9) | 100% (9/9) |" in text
+    assert "| Searches again | scattered | 100% (9/9) | 100% (9/9) |" in text

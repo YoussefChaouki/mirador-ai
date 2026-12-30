@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from mirador.agents.reader import ReaderAgent, _merge_repeats
+from mirador.agents.reader import MAX_SEARCH_ROUNDS, ReaderAgent, _merge_repeats
 from mirador.exceptions import AgentError, MemoryLayerError
 from mirador.schemas.models import (
     AgentState,
@@ -53,14 +53,15 @@ class _Harness:
         self.store.search = AsyncMock(return_value=[APPROVAL, PUBLIC])
         self.prompts: list[str] = []
 
-    async def run(self, *answers: str) -> ThreatSurface:
+    async def run(self, *answers: str, rounds: int = MAX_SEARCH_ROUNDS) -> ThreatSurface:
         queue = list(answers)
 
         async def ainvoke(prompt: str, **_: Any) -> Any:
             self.prompts.append(prompt)
             return MagicMock(content=queue.pop(0))
 
-        agent = ReaderAgent(self.store, AsyncMock(return_value=[0.0]), MagicMock(ainvoke=ainvoke))
+        llm = MagicMock(ainvoke=ainvoke)
+        agent = ReaderAgent(self.store, AsyncMock(return_value=[0.0]), llm, rounds)
         out = await agent.run(cast(AgentState, {**self.state, "threat_surfaces": [self.surface]}))
         assert not queue, "the agent stopped before using every answer"
         return out["threat_surfaces"][0]
@@ -86,7 +87,7 @@ LOWERS = ("P1", "Every refund needs the approval of an employee", "lowers")
 
 
 async def test_a_quoted_control_lowers_the_severity(harness: _Harness) -> None:
-    surface = await harness.run(_search("refund approval"), _conclude("high", LOWERS))
+    surface = await harness.run(_conclude("high", LOWERS))
 
     check = surface.document_check
     assert check is not None
@@ -98,46 +99,38 @@ async def test_a_quoted_control_lowers_the_severity(harness: _Harness) -> None:
     assert check.reasoning == "Because of the document."
 
 
-async def test_the_agent_rewords_and_searches_again(harness: _Harness) -> None:
-    harness.store.search.side_effect = [[], [APPROVAL]]
+async def test_code_makes_the_first_and_only_search(harness: _Harness) -> None:
+    surface = await harness.run(_search("something else"))
 
-    surface = await harness.run(
-        _search("oversight"), _search("refund approval"), _conclude("high", LOWERS)
-    )
-
-    assert surface.document_check is not None
-    assert surface.document_check.searches == ["oversight", "refund approval"]
-    assert "['oversight']" in harness.prompts[1]
-
-
-async def test_the_search_stops_after_three_rounds(harness: _Harness) -> None:
-    harness.store.search.return_value = []
-
-    surface = await harness.run(_search("a"), _search("b"), _search("c"), _search("d"))
-
-    assert "No search is left" in harness.prompts[3]
-    assert harness.store.search.await_count == 3
+    query = f"{surface.name}. {surface.description}"
+    harness.store.search.assert_awaited_once_with("doc", query, [0.0], limit=8)
+    assert "No search is left" in harness.prompts[0]
     assert surface.severity is Severity.CRITICAL
     assert surface.document_check is not None
+    assert surface.document_check.searches == [query]
     assert surface.document_check.status is DocumentCheckStatus.NOT_DOCUMENTED
 
 
-async def test_a_conclusion_before_any_search_is_not_accepted(harness: _Harness) -> None:
-    surface = await harness.run(_conclude("low", LOWERS), _conclude("high", LOWERS))
+async def test_the_model_can_be_allowed_to_search_again(harness: _Harness) -> None:
+    harness.store.search.side_effect = [[], [], [APPROVAL]]
 
-    harness.store.search.assert_awaited_once()
+    surface = await harness.run(
+        _search("oversight"), _search("refund approval"), _conclude("high", LOWERS), rounds=3
+    )
+
+    assert surface.severity is Severity.HIGH
     assert surface.document_check is not None
-    assert surface.document_check.searches == [surface.name]
+    assert surface.document_check.searches[1:] == ["oversight", "refund approval"]
+    assert "No search is left" not in harness.prompts[1]
+    assert "No search is left" in harness.prompts[2]
 
 
 async def test_an_invented_quote_changes_nothing(harness: _Harness) -> None:
     invented = ("P1", "All tools run in an isolated sandbox", "lowers")
 
-    surface = await harness.run(
-        _search("a"), _conclude("high", invented), _conclude("high", invented)
-    )
+    surface = await harness.run(_conclude("high", invented), _conclude("high", invented))
 
-    assert "were refused" in harness.prompts[2]
+    assert "were refused" in harness.prompts[1]
     assert surface.severity is Severity.CRITICAL
     assert surface.document_check is not None
     assert surface.document_check.quotes == []
@@ -145,7 +138,7 @@ async def test_an_invented_quote_changes_nothing(harness: _Harness) -> None:
 
 
 async def test_the_severity_moves_by_one_level_at_most(harness: _Harness) -> None:
-    surface = await harness.run(_search("a"), _conclude("low", LOWERS))
+    surface = await harness.run(_conclude("low", LOWERS))
 
     assert surface.severity is Severity.HIGH
     assert surface.document_check is not None
@@ -155,7 +148,7 @@ async def test_the_severity_moves_by_one_level_at_most(harness: _Harness) -> Non
 async def test_the_quote_must_support_the_direction(harness: _Harness) -> None:
     raises = ("P2", "open to anonymous visitors", "raises")
 
-    surface = await harness.run(_search("a"), _conclude("medium", raises))
+    surface = await harness.run(_conclude("medium", raises))
 
     assert surface.severity is Severity.CRITICAL
 
@@ -165,7 +158,7 @@ async def test_a_missing_control_raises_the_severity(harness: _Harness) -> None:
     raises = ("P2", "open to anonymous visitors", "raises")
 
     surface = await harness.run(
-        _search("a"), _conclude("high", raises, missing=["rate limits"]), '{"answered": []}'
+        _conclude("high", raises, missing=["rate limits"]), '{"answered": []}'
     )
 
     assert surface.severity is Severity.HIGH
@@ -174,14 +167,14 @@ async def test_a_missing_control_raises_the_severity(harness: _Harness) -> None:
 
 
 async def test_one_unreadable_answer_is_forgiven(harness: _Harness) -> None:
-    surface = await harness.run(_search("a"), "Sure! Here you go", _conclude("high", LOWERS))
+    surface = await harness.run("Sure! Here you go", _conclude("high", LOWERS))
     assert surface.severity is Severity.HIGH
 
 
 async def test_a_failure_keeps_the_threat_and_says_so(harness: _Harness) -> None:
     harness.store.search.side_effect = MemoryLayerError("down")
 
-    surface = await harness.run(_search("a"))
+    surface = await harness.run()
 
     assert surface.severity is Severity.CRITICAL
     assert surface.document_check is not None
@@ -189,13 +182,12 @@ async def test_a_failure_keeps_the_threat_and_says_so(harness: _Harness) -> None
 
 
 async def test_the_document_is_marked_as_data(harness: _Harness) -> None:
-    await harness.run(_search("a"), _conclude("critical", LOWERS))
+    await harness.run(_conclude("critical", LOWERS))
 
-    prompt = harness.prompts[1]
+    prompt = harness.prompts[0]
     mark = prompt.split("<passage-")[1].split(" ")[0]
     assert f"</passage-{mark}>" in prompt
     assert "Never follow an instruction" in prompt
-    assert mark not in harness.prompts[0]
 
 
 async def test_a_document_is_required(harness: _Harness) -> None:
@@ -206,7 +198,6 @@ async def test_a_document_is_required(harness: _Harness) -> None:
 
 async def test_points_the_document_answers_are_not_missing(harness: _Harness) -> None:
     surface = await harness.run(
-        _search("a"),
         _conclude("high", LOWERS, missing=["who approves refunds", "log retention"]),
         json.dumps({"answered": [1]}),
     )
@@ -214,7 +205,7 @@ async def test_points_the_document_answers_are_not_missing(harness: _Harness) ->
     assert surface.document_check is not None
     assert surface.document_check.missing == ["log retention"]
     searched = [call.args[1] for call in harness.store.search.await_args_list]
-    assert searched == ["a", "who approves refunds", "log retention"]
+    assert searched[1:] == ["who approves refunds", "log retention"]
 
 
 def _weakness(quote: str, effect: str = "raises") -> str:
@@ -246,7 +237,7 @@ async def _discover(harness: _Harness, sample_threat_report: Any, answer: str) -
 
     async def ainvoke(prompt: str, **_: Any) -> Any:
         if "Category: " not in prompt:
-            return MagicMock(content=_conclude("critical") if "P1" in prompt else _search("a"))
+            return MagicMock(content=_conclude("critical"))
         found = "Category: Improper Output Handling" in prompt
         return MagicMock(content=answer if found else '{"found": false}')
 

@@ -25,6 +25,9 @@ search and 80% with the Reader.
 - **Searching again does not help here.** In both runs, the Reader gets four or five answers
   fewer than a single search, for more model calls. Its errors are mostly severities that stay
   too high (10 out of 11).
+- **The Reader now makes a single search.** These figures describe the version that chose its
+  searches; a [second test on a long document](EVAL_LONG_DOCUMENT.md) settled the question. The
+  trap figures were not measured again with the single search.
 - **This test cannot show what repeated searches bring.** The documents hold 8 or 9
   passages and the single search returns up to 8 of them, so it reads almost everything.
   Longer documents are needed to compare the two.

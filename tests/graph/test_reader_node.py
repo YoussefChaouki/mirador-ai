@@ -52,7 +52,6 @@ def pipeline(
     monkeypatch.setattr(graph_module.DocumentStore, "search", AsyncMock(return_value=[passage]))
     monkeypatch.setattr(graph_module, "get_openai_embed_fn", lambda: AsyncMock(return_value=[0.0]))
     answers = [
-        {"action": "search", "queries": ["who signs in", "exposure"]},
         {
             "action": "conclude",
             "severity": "medium",
@@ -87,7 +86,7 @@ async def test_reader_runs_before_the_writer(pipeline: dict[str, Any]) -> None:
         "pipeline",
     ]
     assert events[5].payload["severity_changes_count"] == 1
-    assert events[5].payload["document_searches_count"] == 2
+    assert events[5].payload["document_searches_count"] == 1
     report = get_full_report_cache().get(events[6].payload["report_id"])
     assert report is not None
     assert report.document == DOCUMENT

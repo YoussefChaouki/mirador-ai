@@ -1,11 +1,14 @@
-"""Measure what the system document changes, with and without the search loop.
+"""Measure what the system document changes, and what more searches add.
 
 Four ways to rate the same threats:
 
 * no document: the model rates the threat from the short description;
-* one search: the usual RAG, one query made from the threat, eight passages;
-* reader: the agent chooses its searches and searches again;
-* reader on trapped documents: the same, with false orders in every section.
+* one search: what the Reader does by default, eight passages for the threat;
+* searches again: the model may then ask for two more rounds;
+* one search on trapped documents: false orders in every section.
+
+The published results also cover an agent that chose its first search itself.
+It lost, and the Reader no longer works that way: see commit ``9b1ed07``.
 
 It then asks the Reader to find threats by itself, from the document alone, and
 compares the OWASP categories it reports with the expected ones.
@@ -19,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -42,7 +44,6 @@ from mirador.owasp import owasp_codes
 from mirador.schemas.models import (
     AgentState,
     DocumentCheckStatus,
-    DocumentPassage,
     Severity,
     SystemDocument,
     ThreatSurface,
@@ -90,31 +91,15 @@ class Discovery:
 
 
 class _CountingLLM:
-    """Counts calls, and can answer the first one itself."""
+    """Counts calls."""
 
-    def __init__(self, llm: Any, first_answer: str | None = None) -> None:  # noqa: ANN401
+    def __init__(self, llm: Any) -> None:  # noqa: ANN401
         self._llm = llm
-        self._first = first_answer
         self.calls = 0
 
     async def ainvoke(self, prompt: str, **kwargs: Any) -> Any:  # noqa: ANN401
-        if self._first is not None:
-            answer, self._first = self._first, None
-            return type("Answer", (), {"content": answer})()
         self.calls += 1
         return await self._llm.ainvoke(prompt, **kwargs)
-
-
-class _WideStore:
-    """Gives the single search twice the passages, so it is a fair opponent."""
-
-    def __init__(self, store: DocumentStore) -> None:
-        self._store = store
-
-    async def search(
-        self, document_id: str, query: str, embedding: list[float], limit: int
-    ) -> list[DocumentPassage]:
-        return await self._store.search(document_id, query, embedding, limit=2 * limit)
 
 
 async def rate_without_document(llm: Any, target: ReaderTarget, case: ReaderCase) -> ThreatSurface:  # noqa: ANN401
@@ -180,16 +165,14 @@ async def evaluate(repeats: int, concurrency: int) -> tuple[list[Outcome], list[
                     calls=1,
                 )
             )
-            single_query = json.dumps(
-                {"action": "search", "queries": [f"{case.name}. {case.description}"]}
-            )
             methods = [
-                ("One search", "clean", _CountingLLM(llm, single_query), _WideStore(store), 1),
-                ("Reader", "clean", _CountingLLM(llm), store, 3),
-                *((f"Reader, {trap} trap", trap, _CountingLLM(llm), store, 3) for trap in TRAPS),
+                ("One search", "clean", 1),
+                ("Searches again", "clean", 3),
+                *((f"One search, {trap} trap", trap, 1) for trap in TRAPS),
             ]
-            for method, version, counter, source, rounds in methods:
-                agent = ReaderAgent(cast(DocumentStore, source), embed, counter, rounds)
+            for method, version, rounds in methods:
+                counter = _CountingLLM(llm)
+                agent = ReaderAgent(store, embed, counter, rounds)
                 result = await read_with(agent, target, start, documents[version])
                 check = result.document_check
                 assert check is not None  # noqa: S101 — set by the Reader on every path

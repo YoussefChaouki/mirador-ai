@@ -11,8 +11,12 @@ ailleurs, dans un document d'architecture. L'utilisateur peut maintenant dépose
 ## Décision
 
 **Un agent séparé, après le Critic.** Le `Reader` reprend chaque menace retenue et la confronte au
-document. Il choisit ses recherches, les reformule si les passages ne répondent pas, puis conclut.
-Trois tours de recherche au plus.
+document. Le code fait une recherche avec le texte de la menace, l'agent lit les 8 passages trouvés
+et conclut.
+
+**Une seule recherche, et non une boucle.** La première version laissait l'agent choisir ses
+recherches et recommencer, trois tours au plus. Deux mesures l'ont écartée le 30 décembre (voir
+plus bas). Le code sait encore le faire (`max_search_rounds`), mais le réglage par défaut est un.
 
 **Il cherche aussi ce que l'analyse a manqué.** Pour chaque catégorie OWASP qu'aucune menace ne
 couvre, il regarde si le document montre une faiblesse. Elle devient une menace seulement avec une
@@ -46,10 +50,14 @@ Un document est un texte non fiable : il peut contenir un ordre adressé au mod�
 ## Mesure
 
 Sur 22 menaces et trois systèmes fictifs, le document fait passer les gravités justes de 50 % à
-80 %. Une recherche unique fait 89 %, avec un appel de moins par menace : sur des documents de 8 ou 9
-passages, elle lit presque tout. **L'intérêt des recherches répétées n'est donc pas démontré.** On
-garde la boucle pour les documents longs, à mesurer. Si elle n'y apporte rien, une recherche
-unique la remplacera. Détails dans [EVAL_READER](../EVAL_READER.md).
+80 % avec l'agent qui choisit ses recherches, et à 89 % avec une recherche unique. Ces documents ne
+font que 8 ou 9 passages, donc une recherche y lit presque tout ([EVAL_READER](../EVAL_READER.md)).
+
+D'où un second test, sur un document de 77 passages où l'exception est écrite loin de la règle. La
+règle de décision a été fixée avant : l'agent restait s'il citait la bonne section au moins 10 points
+plus souvent. Il la cite dans 56 % des cas dispersés, contre 89 % pour une recherche unique. Il
+s'arrêtait dès qu'il avait trouvé la règle générale, sans chercher l'exception
+([EVAL_LONG_DOCUMENT](../EVAL_LONG_DOCUMENT.md)).
 
 ## Limites
 
@@ -60,6 +68,8 @@ unique la remplacera. Détails dans [EVAL_READER](../EVAL_READER.md).
 - La recherche de menaces oubliées ne porte que sur les catégories OWASP sans menace, et en ajoute
   une au plus par catégorie. Une faille secondaire dans une catégorie déjà couverte peut manquer :
   sur un essai réel, des données jamais effacées de l'index vectoriel n'ont pas été relevées.
+- Une exception qui contredit une règle peut être citée sans que la gravité suive. Un document plus
+  long que 77 passages n'a pas été testé.
 - Deux analyses du même document ne donnent pas la même liste. Sur l'essai réel, des journaux que
   personne ne relit ont été relevés une fois sur deux.
 - Une menace trouvée est fondue dans une autre quand elles partagent l'essentiel de leurs citations.
@@ -71,6 +81,5 @@ unique la remplacera. Détails dans [EVAL_READER](../EVAL_READER.md).
 
 - **Tout le document dans le prompt.** Simple, et valable pour deux pages. Mais le coût se paie à
   chaque menace et l'ordre caché atteint le modèle à coup sûr.
-- **Une seule recherche par menace.** C'est le RAG habituel, gardé comme point de comparaison dans
-  `scripts/eval_reader.py`.
+- **Un agent qui choisit toutes ses recherches.** Essayé, mesuré, moins bon (voir Mesure).
 - **Donner le document à l'Analyst.** Un ordre caché aurait alors pu effacer des menaces.

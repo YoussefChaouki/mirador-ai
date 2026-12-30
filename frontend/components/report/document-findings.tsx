@@ -65,10 +65,10 @@ export function DocumentFindings({
           </ul>
         </div>
       )}
-      {check.searches.length > 0 && (
+      {check.searches.length > 1 && (
         <details className="mt-3 print:hidden">
           <summary className="cursor-pointer font-semibold">
-            {check.searches.length} {check.searches.length === 1 ? "search" : "searches"} made
+            {check.searches.length} searches made
           </summary>
           <ol className="mt-1 list-decimal pl-5 leading-snug">
             {check.searches.map((query) => (

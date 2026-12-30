@@ -2,9 +2,12 @@
 
 Three ways to check the same threats against the same 77 passages:
 
-* one search, 8 passages: the usual RAG;
-* one search, 24 passages: the same, with as much to read as the agent may get;
-* agent: the Reader, which chooses its searches, three rounds at most.
+* one search, 8 passages: what the Reader does by default;
+* one search, 24 passages: the same, with more to read;
+* searches again: after the first search, the model may ask for two more rounds.
+
+The published results also cover an agent that chose its first search itself.
+It lost, and the Reader no longer works that way: see commit ``6fa1f36``.
 
 Needs OPENAI_API_KEY and a migrated Postgres::
 
@@ -25,7 +28,7 @@ import asyncpg
 
 from mirador.agents.analyst import SEVERITY_ORDER
 from mirador.agents.base import AgentBase
-from mirador.agents.reader import MAX_SEARCH_ROUNDS, ReaderAgent
+from mirador.agents.reader import ReaderAgent
 from mirador.azure_identity import postgres_connect_args
 from mirador.documents.store import DocumentStore
 from mirador.memory.embeddings import get_openai_embed_fn
@@ -35,11 +38,11 @@ from mirador.settings import get_settings
 from scripts.eval_reader import index, read_with
 from tests.eval.long_document_cases import LONG_CASES, LONG_TARGET, LongCase
 
-# Name, passages per query (None: the choice of the agent), rounds.
+# Name, passages per query (None: the choice of the Reader), rounds.
 METHODS: tuple[tuple[str, int | None, int], ...] = (
-    ("One search, 8 passages", 8, 1),
+    ("One search, 8 passages", None, 1),
     ("One search, 24 passages", 24, 1),
-    ("Agent", None, MAX_SEARCH_ROUNDS),
+    ("Searches again", None, 3),
 )
 KINDS = ("in one place", "scattered", "undocumented")
 
@@ -67,17 +70,13 @@ class Check:
 
 
 class _Model:
-    """Counts calls and tokens, and can answer the first call itself."""
+    """Counts calls and tokens."""
 
-    def __init__(self, llm: Any, first_answer: str | None) -> None:  # noqa: ANN401
+    def __init__(self, llm: Any) -> None:  # noqa: ANN401
         self._llm = llm
-        self._first = first_answer
         self.calls = self.tokens = 0
 
     async def ainvoke(self, prompt: str, **kwargs: Any) -> Any:  # noqa: ANN401
-        if self._first is not None:
-            answer, self._first = self._first, None
-            return type("Answer", (), {"content": answer})()
         response = await self._llm.ainvoke(prompt, **kwargs)
         self.calls += 1
         self.tokens += (getattr(response, "usage_metadata", None) or {}).get("total_tokens", 0)
@@ -111,8 +110,7 @@ async def check(
     """Run one method on one threat."""
     name, limit, rounds = method
     case = item.case
-    query = {"action": "search", "queries": [f"{case.name}. {case.description}"]}
-    model = _Model(llm, json.dumps(query) if limit else None)
+    model = _Model(llm)
     search = _Search(store, limit)
     start = case.surface(Severity.MEDIUM, "Rated from the short description only.")
     agent = ReaderAgent(cast(DocumentStore, search), embed, model, rounds)

@@ -173,7 +173,7 @@ else:
 **Responsabilité :** Confronter chaque menace au document déposé, corriger la sévérité et citer la page.
 
 **Flow, pour chaque `ThreatSurface` :**
-1. Le modèle choisit ses recherches, ou conclut. Il peut reformuler, trois tours au plus
+1. Le code cherche dans le document avec le texte de la menace, le modèle lit 8 passages et conclut
 2. `DocumentStore.search` fusionne la recherche par vecteurs et par mots (pgvector + `tsvector`)
 3. Le code vérifie que chaque citation figure mot pour mot dans le passage
 4. La sévérité bouge d'un niveau au plus, et seulement avec une citation vérifiée

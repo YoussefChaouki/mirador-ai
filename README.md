@@ -107,18 +107,20 @@ Reader, checks each threat against it. It moves the severity by one level at mos
 only with a quote found word for word in the document. It also adds the threats that only
 the document reveals.
 
-Measured on 2026-12-30: 22 threats on 3 fictional systems, 3 runs each
-([results, traps and limits](docs/EVAL_READER.md)).
+Two ways to search the document were measured on 2026-12-30: one search made with the text of
+the threat, or an agent that chooses its searches and starts again. The single search won both
+times, and it is the one in use.
 
-| | No document | One search | Reader |
+| | No document | One search, in use | Agent that searches again |
 |--|--|--|--|
-| Right severity, documented threats | 50% | 89% | 80% |
-| Threats rated too low | 20% | 0% | 2% |
+| Right severity, 3 short documents ([details](docs/EVAL_READER.md)) | 50% | **89%** | 80% |
+| Right severity, long document, answer far from the rule ([details](docs/EVAL_LONG_DOCUMENT.md)) | n/a | **69%** | 40% |
+
+All these documents are fictional. The rule that decided between the two was written before the
+long test.
 
 From the document alone, the Reader also finds 24 of the 27 weaknesses planted in it.
 
-The document makes the difference. Letting the agent search several times does not beat a
-single search on these short documents; longer ones still have to be tested.
 A sample is in [`examples/`](examples/), and the design in
 [ADR-0013](docs/adr/0013-system-document-reader.md).
 
