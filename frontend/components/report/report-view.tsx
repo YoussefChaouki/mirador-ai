@@ -54,13 +54,13 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
         <div className="shell">
           {full && (
             <ol
-              className="mb-5 hidden text-center text-[15px] leading-tight lg:grid"
-              style={{ gridTemplateColumns: `repeat(${threats.length}, minmax(0, 1fr))` }}
+              className="mb-5 grid gap-y-1.5 text-[15px] leading-tight lg:grid-cols-[var(--columns)] lg:text-center"
+              style={{ "--columns": `repeat(${threats.length}, minmax(0, 1fr))` } as React.CSSProperties}
             >
               {threats.map((threat, i) => (
-                <li key={threat.id} className="px-2">
+                <li key={threat.id} className="lg:px-2">
                   <a href={`#threat-${i + 1}`} className="font-semibold underline-offset-4 hover:underline">
-                    {threat.name}
+                    {i + 1}. {threat.name}
                   </a>
                 </li>
               ))}
