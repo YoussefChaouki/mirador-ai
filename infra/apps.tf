@@ -176,8 +176,9 @@ resource "azurerm_container_app" "web" {
 
       readiness_probe {
         transport = "HTTP"
-        path      = "/healthz"
-        port      = 3000
+        # Only versions that check the allowed accounts answer: see frontend/proxy.ts.
+        path = "/healthz/access"
+        port = 3000
       }
     }
   }

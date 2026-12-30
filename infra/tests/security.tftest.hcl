@@ -74,6 +74,11 @@ run "locked_down_by_default" {
   }
 
   assert {
+    condition     = azurerm_container_app.web[0].template[0].container[0].readiness_probe[0].path == "/healthz/access"
+    error_message = "A version that does not check accounts must never receive traffic."
+  }
+
+  assert {
     condition     = azapi_resource.web_auth[0].body.properties.globalValidation.unauthenticatedClientAction == "RedirectToLoginPage"
     error_message = "The interface must require sign-in."
   }

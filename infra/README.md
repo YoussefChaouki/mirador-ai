@@ -63,6 +63,7 @@ subscription.
 - **Deploy**: merge on `main`, wait for CI, approve the deployment.
 - **Roll back**: run the Deploy workflow by hand with an earlier commit SHA.
   Migrations are not reverted, so they must stay compatible with the previous version.
+  Versions that do not check the allowed accounts never become ready, on purpose.
 - **Pause for a few days**: `az postgres flexible-server stop`. Only its storage is
   billed while it is stopped, and Azure starts it again after seven days.
 - **Stop paying**: set `AZURE_DEPLOY_ENABLED` to `false`, then `running = false`, plan
