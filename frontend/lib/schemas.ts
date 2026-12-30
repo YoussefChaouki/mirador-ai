@@ -79,6 +79,7 @@ export const ThreatSurface = z.object({
   owasp_category: z.string().nullable().optional(),
   severity_reasoning: z.string().nullable().optional(),
   document_check: DocumentCheck.nullable().optional(),
+  found_in_document: z.boolean().default(false),
 });
 export type ThreatSurface = z.infer<typeof ThreatSurface>;
 

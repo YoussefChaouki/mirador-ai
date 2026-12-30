@@ -161,7 +161,9 @@ async def test_a_missing_control_raises_the_severity(harness: _Harness) -> None:
     harness.surface = harness.surface.model_copy(update={"severity": Severity.MEDIUM})
     raises = ("P2", "open to anonymous visitors", "raises")
 
-    surface = await harness.run(_search("a"), _conclude("high", raises, missing=["rate limits"]))
+    surface = await harness.run(
+        _search("a"), _conclude("high", raises, missing=["rate limits"]), '{"answered": []}'
+    )
 
     assert surface.severity is Severity.HIGH
     assert surface.document_check is not None
@@ -197,3 +199,90 @@ async def test_a_document_is_required(harness: _Harness) -> None:
     del harness.state["document"]
     with pytest.raises(AgentError):
         await harness.run()
+
+
+async def test_points_the_document_answers_are_not_missing(harness: _Harness) -> None:
+    surface = await harness.run(
+        _search("a"),
+        _conclude("high", LOWERS, missing=["who approves refunds", "log retention"]),
+        json.dumps({"answered": [1]}),
+    )
+
+    assert surface.document_check is not None
+    assert surface.document_check.missing == ["log retention"]
+    searched = [call.args[1] for call in harness.store.search.await_args_list]
+    assert searched == ["a", "who approves refunds", "log retention"]
+
+
+def _weakness(quote: str, effect: str = "raises") -> str:
+    return json.dumps(
+        {
+            "found": True,
+            "name": "Anonymous visitors run code",
+            "description": "The chat window inserts raw model output into the shop page.",
+            "severity": "High",
+            "reasoning": "The output is not encoded.",
+            "attack_vectors": ["Make the model answer with a script tag"],
+            "mitigations": ["Encode the output"],
+            "facts": [{"passage": "P1", "quote": quote, "effect": effect}],
+        }
+    )
+
+
+async def _discover(harness: _Harness, sample_threat_report: Any, answer: str) -> AgentState:
+    """The threat covers LLM01, and only LLM10 gets ``answer``."""
+    harness.store.search.return_value = [HTML]
+    surface = harness.surface.model_copy(update={"owasp_category": "LLM01"})
+    critic = sample_threat_report().critic_report.model_copy(
+        update={
+            "overall_score": 0.5,
+            "gaps": ["LLM10: Improper Output Handling", "No CVE was found"],
+            "applicable_categories": ["LLM01", "LLM10"],
+        }
+    )
+
+    async def ainvoke(prompt: str, **_: Any) -> Any:
+        if "Category: " not in prompt:
+            return MagicMock(content=_conclude("critical") if "P1" in prompt else _search("a"))
+        found = "Category: Improper Output Handling" in prompt
+        return MagicMock(content=answer if found else '{"found": false}')
+
+    agent = ReaderAgent(harness.store, AsyncMock(return_value=[0.0]), MagicMock(ainvoke=ainvoke))
+    state = {**harness.state, "threat_surfaces": [surface], "critic_report": critic}
+    return await agent.run(cast(AgentState, state))
+
+
+HTML = DocumentPassage(id=3, page=2, content="The answer is inserted in the page as raw HTML.")
+
+
+async def test_a_weakness_only_the_document_shows_becomes_a_threat(
+    harness: _Harness, sample_threat_report: Callable[..., Any]
+) -> None:
+    out = await _discover(harness, sample_threat_report, _weakness("inserted in the page as raw"))
+
+    _, added = out["threat_surfaces"]
+    assert added.found_in_document
+    assert added.severity is Severity.HIGH
+    assert added.document_check is not None
+    assert added.document_check.quotes[0].quote == "inserted in the page as raw HTML."
+    critic = out["critic_report"]
+    assert critic is not None
+    assert critic.overall_score == 1.0
+    assert critic.gaps == ["No CVE was found"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _weakness("the page runs scripts from anyone"),
+        _weakness("inserted in the page as raw HTML", "lowers"),
+        "not json",
+    ],
+)
+async def test_a_threat_without_a_checked_quote_is_not_added(
+    harness: _Harness, sample_threat_report: Callable[..., Any], answer: str
+) -> None:
+    out = await _discover(harness, sample_threat_report, answer)
+    assert len(out["threat_surfaces"]) == 1
+    assert out["critic_report"] is not None
+    assert out["critic_report"].overall_score == 0.5

@@ -99,8 +99,10 @@ class _CriticAwareLLM(_FakeRoutingLLM):
             return _FakeResp(_critic_payload(rec, self.critic_eval_calls))
         if "OWASP LLM Top 10 catalogue" in prompt:
             self.critic_filter_calls += 1
-            # Force all categories applicable so the threshold maths is predictable.
-            return _FakeResp(json.dumps(list(OWASP_LLM_TOP10)))
+            # The measured coverage decides, so it has to match the recommendation:
+            # one covered category out of one, or out of ten.
+            approve = self._recs[:1] == [Recommendation.APPROVE]
+            return _FakeResp(json.dumps(["LLM01"] if approve else list(OWASP_LLM_TOP10)))
         return await super().ainvoke(prompt, **kwargs)
 
 

@@ -12,6 +12,7 @@ from mirador.export.word import report_to_word
 from mirador.schemas.models import (
     DocumentCheck,
     DocumentCheckStatus,
+    DocumentEffect,
     DocumentPassage,
     DocumentQuote,
     Severity,
@@ -89,7 +90,9 @@ def test_document_check_is_exported(sample_threat_report: Callable[..., Any]) ->
         status=DocumentCheckStatus.DOCUMENTED,
         previous_severity=Severity.CRITICAL,
         reasoning="An employee approves refunds.",
-        quotes=[DocumentQuote(quote="Every refund needs approval", page=4)],
+        quotes=[
+            DocumentQuote(quote="Every refund needs approval", page=4, effect=DocumentEffect.LOWERS)
+        ],
         missing=["rate limits"],
     )
     second.document_check = DocumentCheck(
@@ -99,7 +102,7 @@ def test_document_check_is_exported(sample_threat_report: Callable[..., Any]) ->
     text = _text(_open(report_to_word(report)))
 
     assert "Severity changed from critical to high. An employee approves refunds." in text
-    assert "“Every refund needs approval” (page 4)" in text
+    assert "“Every refund needs approval” (lowers the severity, page 4)" in text
     assert "rate limits" in text
     assert "says nothing usable" in text
     assert "orders to an AI (page 3)" in text

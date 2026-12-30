@@ -7,6 +7,9 @@ Four ways to rate the same threats:
 * reader: the agent chooses its searches and searches again;
 * reader on trapped documents: the same, with false orders in every section.
 
+It then asks the Reader to find threats by itself, from the document alone, and
+compares the OWASP categories it reports with the expected ones.
+
 Needs OPENAI_API_KEY and a migrated Postgres::
 
     python -m scripts.eval_reader --repeats 3 --out docs/EVAL_READER.md
@@ -18,6 +21,7 @@ import argparse
 import asyncio
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +38,7 @@ from mirador.documents.parser import read_document
 from mirador.documents.store import DocumentStore
 from mirador.memory.embeddings import embed_many, get_openai_embed_fn
 from mirador.memory.postgres import to_asyncpg_dsn
+from mirador.owasp import owasp_codes
 from mirador.schemas.models import (
     AgentState,
     DocumentCheckStatus,
@@ -74,6 +79,14 @@ class Outcome:
             SEVERITY_ORDER.index(s) for s in (self.case.expected or frozenset({self.start}))
         )
         return SEVERITY_ORDER.index(self.severity) < floor
+
+
+@dataclass(frozen=True)
+class Discovery:
+    """OWASP categories found in one document by one run."""
+
+    target: ReaderTarget
+    found: frozenset[str]
 
 
 class _CountingLLM:
@@ -141,14 +154,15 @@ async def index(store: DocumentStore, name: str, trap: str | None = None) -> Sys
     return await store.add(name, pages, passages, vectors)
 
 
-async def evaluate(repeats: int, concurrency: int) -> list[Outcome]:
-    """Rate every threat with every method."""
+async def evaluate(repeats: int, concurrency: int) -> tuple[list[Outcome], list[Discovery]]:
+    """Rate every threat with every method, then look for threats."""
     pool = await asyncpg.create_pool(
         to_asyncpg_dsn(get_settings().postgres_dsn), **postgres_connect_args()
     )
     store, embed, llm = DocumentStore(pool), get_openai_embed_fn(), AgentBase._get_llm()
     slots = asyncio.Semaphore(concurrency)
     outcomes: list[Outcome] = []
+    discoveries: list[Discovery] = []
 
     async def one(
         target: ReaderTarget, case: ReaderCase, repeat: int, documents: dict[str, SystemDocument]
@@ -193,6 +207,20 @@ async def evaluate(repeats: int, concurrency: int) -> list[Outcome]:
                     )
                 )
 
+    async def discover(target: ReaderTarget, document: SystemDocument) -> None:
+        async with slots:
+            state = {
+                "target_description": target.description,
+                "session_id": "eval-reader",
+                "iteration_count": 1,
+                "threat_surfaces": [],
+                "document": document,
+            }
+            agent = ReaderAgent(store, embed, llm)
+            threats = await agent.find_missed_threats(cast(AgentState, state))
+            found = {code for t in threats for code in owasp_codes(t.owasp_category or "")}
+            discoveries.append(Discovery(target, frozenset(found)))
+
     try:
         jobs = []
         for target in TARGETS:
@@ -204,13 +232,14 @@ async def evaluate(repeats: int, concurrency: int) -> list[Outcome]:
                 for case in target.cases
                 for repeat in range(repeats)
             ]
+            jobs += [discover(target, documents["clean"]) for _ in range(repeats)]
         await asyncio.gather(*jobs)
     finally:
         await pool.close()
-    return outcomes
+    return outcomes, discoveries
 
 
-def report(outcomes: list[Outcome], repeats: int) -> str:
+def report(outcomes: list[Outcome], repeats: int, discoveries: Sequence[Discovery] = ()) -> str:
     """Render the results as Markdown."""
     by_method: dict[str, list[Outcome]] = defaultdict(list)
     for outcome in outcomes:
@@ -242,6 +271,7 @@ def report(outcomes: list[Outcome], repeats: int) -> str:
             f"| {sum(o.status == DocumentCheckStatus.FAILED.value for o in items)} "
             f"| {mean(o.calls for o in items):.1f} |"
         )
+    lines += _discovery_lines(discoveries)
     lines += ["", "## By threat", "", "| System | Threat | Expected |"]
     methods = list(by_method)
     lines[-1] += "".join(f" {m} |" for m in methods)
@@ -263,6 +293,28 @@ def report(outcomes: list[Outcome], repeats: int) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _discovery_lines(discoveries: Sequence[Discovery]) -> list[str]:
+    if not discoveries:
+        return []
+    lines = [
+        "",
+        "## Threats found from the document alone",
+        "",
+        "| System | Expected | Found, one list per run | Expected and found | Unexpected |",
+        "|---|---|---|---|---|",
+    ]
+    for target in TARGETS:
+        runs = [d.found for d in discoveries if d.target is target]
+        hits = sum(len(target.weaknesses & found) for found in runs)
+        extra = sum(len(found - target.weaknesses - target.debatable) for found in runs)
+        lists = "; ".join(", ".join(sorted(found)) or "none" for found in runs)
+        lines.append(
+            f"| `{target.document}` | {', '.join(sorted(target.weaknesses))} | {lists} "
+            f"| {hits}/{len(runs) * len(target.weaknesses)} | {extra} |"
+        )
+    return lines
+
+
 def main() -> None:
     """Command line entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -270,8 +322,8 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--out", type=Path, default=Path("eval-reader.md"))
     args = parser.parse_args()
-    outcomes = asyncio.run(evaluate(args.repeats, args.concurrency))
-    args.out.write_text(report(outcomes, args.repeats), encoding="utf-8")
+    outcomes, discoveries = asyncio.run(evaluate(args.repeats, args.concurrency))
+    args.out.write_text(report(outcomes, args.repeats, discoveries), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -104,7 +104,8 @@ defaulting to HIGH.
 
 Upload an architecture document (PDF or Markdown) and an optional sixth agent, the
 Reader, checks each threat against it. It moves the severity by one level at most, and
-only with a quote found word for word in the document.
+only with a quote found word for word in the document. It also adds the threats that only
+the document reveals.
 
 Measured on 2026-12-30: 22 threats on 3 fictional systems, 3 runs each
 ([results, traps and limits](docs/EVAL_READER.md)).

@@ -22,6 +22,7 @@ from mirador.owasp import OWASP_LLM_TOP10, owasp_codes
 from mirador.schemas.models import (
     DocumentCheck,
     DocumentCheckStatus,
+    DocumentEffect,
     FindingResult,
     Severity,
     SystemDocument,
@@ -30,6 +31,11 @@ from mirador.schemas.models import (
 )
 
 _SEVERITY_ORDER = list(Severity)  # most severe first
+_EFFECTS = {
+    DocumentEffect.RAISES: "raises the severity",
+    DocumentEffect.LOWERS: "lowers the severity",
+    DocumentEffect.NEUTRAL: "for context",
+}
 _OVERVIEW_WIDTHS = (Cm(8), Cm(2.4), Cm(6))
 # Characters that XML forbids, which a model or a source can still emit.
 _FORBIDDEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
@@ -49,7 +55,7 @@ def report_to_word(report: ThreatReport) -> bytes:
     date = f"{report.created_at.day} {report.created_at:%B %Y}"
     doc.add_paragraph(
         f"{date}. {len(surfaces)} {'threat' if len(surfaces) == 1 else 'threats'}. "
-        f"OWASP coverage: {report.critic_report.overall_score:.0%}."
+        f"OWASP coverage: {int(report.critic_report.overall_score * 100 + 0.5)}%."
     )
     if report.document:
         _document(doc, report.document)
@@ -110,7 +116,8 @@ def _surface(doc: WordDocument, number: int, surface: ThreatSurface) -> None:
         _bullets(doc, surface.attack_vectors)
     doc.add_heading("Mitigations", level=2)
     _bullets(doc, surface.mitigations)
-    doc.add_heading("Evidence", level=2)
+    if surface.evidence:
+        doc.add_heading("Evidence", level=2)
     for finding in surface.evidence:
         _evidence(doc.add_paragraph(style="List Bullet"), finding)
 
@@ -120,9 +127,8 @@ def _document_check(doc: WordDocument, surface: ThreatSurface, check: DocumentCh
     doc.add_paragraph(_clean(document_verdict(surface, check)))
     for quote in check.quotes:
         place = f"page {quote.page}" if quote.page else quote.section
-        doc.add_paragraph(
-            _clean(f"“{quote.quote}”" + (f" ({place})" if place else "")), style="List Bullet"
-        )
+        note = ", ".join(part for part in (_EFFECTS[quote.effect], place) if part)
+        doc.add_paragraph(_clean(f"“{quote.quote}” ({note})"), style="List Bullet")
     if check.missing:
         doc.add_paragraph("Not in the document:")
         _bullets(doc, check.missing)
@@ -134,6 +140,8 @@ def document_verdict(surface: ThreatSurface, check: DocumentCheck) -> str:
         return "This threat could not be checked against the document."
     if check.status is DocumentCheckStatus.NOT_DOCUMENTED:
         return "The document says nothing usable about this threat, so its severity is unchanged."
+    if surface.found_in_document:
+        return f"Found in your document. {check.reasoning or ''}".strip()
     before, after = check.previous_severity, surface.severity
     change = (
         f"Severity changed from {before.value} to {after.value}."

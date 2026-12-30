@@ -39,7 +39,9 @@ function sentence(event: AgentEvent): string {
     case "reader": {
       const searches = count(event, "document_searches_count") ?? 0;
       const changes = count(event, "severity_changes_count") ?? 0;
-      return `The reader made ${plural(searches, "search").replace("searchs", "searches")} in your document and changed ${changes === 0 ? "no severity" : changes === 1 ? "1 severity" : `${changes} severities`}.`;
+      const added = count(event, "new_threats_count") ?? 0;
+      const more = added > 0 ? ` It also found ${plural(added, "threat")} that the research had missed.` : "";
+      return `The reader made ${plural(searches, "search").replace("searchs", "searches")} in your document and changed ${changes === 0 ? "no severity" : changes === 1 ? "1 severity" : `${changes} severities`}.${more}`;
     }
     case "writer":
       return "The writer assembled the report.";

@@ -10,10 +10,19 @@ const place = (at: { page?: number | null; section?: string | null }) =>
   at.page ? `page ${at.page}` : (at.section ?? null);
 
 /** What the user's own document says about one threat. */
-export function DocumentFindings({ check, severity }: { check: DocumentCheck; severity: Severity }) {
+export function DocumentFindings({
+  check,
+  severity,
+  found,
+}: {
+  check: DocumentCheck;
+  severity: Severity;
+  /** The research had missed this threat: only the document reveals it. */
+  found: boolean;
+}) {
   const changed = check.status === "documented" && check.previous_severity !== severity;
   return (
-    <div className="mt-6 max-w-[66ch] bg-sign px-5 py-4">
+    <div className="mt-6 max-w-[66ch] bg-sign px-5 py-4 [box-decoration-break:clone]">
       <h3 className="font-bold">What your document says</h3>
       {check.status === "failed" ? (
         <p>This threat could not be checked against the document. Its severity is unchanged.</p>
@@ -21,7 +30,9 @@ export function DocumentFindings({ check, severity }: { check: DocumentCheck; se
         <p>Nothing usable about this threat, so its severity is unchanged.</p>
       ) : (
         <p className="leading-snug">
-          {changed ? (
+          {found ? (
+            <strong>Found in your document.</strong>
+          ) : changed ? (
             <strong>
               Severity changed from {check.previous_severity} to {severity}.
             </strong>

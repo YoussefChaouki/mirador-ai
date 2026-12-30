@@ -163,6 +163,9 @@ class ThreatSurface(BaseModel):
     owasp_category: str | None = None
     severity_reasoning: str | None = None
     document_check: DocumentCheck | None = None
+    found_in_document: bool = Field(
+        default=False, description="Added by the Reader: the research had missed it."
+    )
 
     @field_validator("attack_vectors", "mitigations", mode="before")
     @classmethod
@@ -183,8 +186,9 @@ class ThreatSurface(BaseModel):
 
     @model_validator(mode="after")
     def require_evidence(self) -> "ThreatSurface":
-        """Ensure at least one FindingResult is attached as evidence."""
-        if not self.evidence:
+        """Ensure a source backs the threat: a finding, or a quote of the user's document."""
+        quoted = self.document_check is not None and self.document_check.quotes
+        if not self.evidence and not (self.found_in_document and quoted):
             raise ValueError("ThreatSurface must have at least one FindingResult as evidence")
         return self
 
@@ -197,6 +201,9 @@ class CriticReport(BaseModel):
     bias_warnings: list[str] = Field(default_factory=list)
     recommendation: Recommendation
     re_research_tasks: list[ResearchTask] = Field(default_factory=list)
+    applicable_categories: list[str] = Field(
+        default_factory=list, description="OWASP codes the coverage score is computed on."
+    )
 
     @model_validator(mode="after")
     def tasks_required_for_re_research(self) -> "CriticReport":

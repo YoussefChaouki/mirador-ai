@@ -15,18 +15,20 @@ export function Threat({ threat, number }: { threat: ThreatSurface; number: numb
       aria-labelledby={`threat-${number}-name`}
       className="mb-14 scroll-mt-28 border-t-[3px] border-ink pt-6"
     >
-      <h2 id={`threat-${number}-name`} className="text-section">
-        {number}. {threat.name}
-      </h2>
-      <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
-        <SeverityMark severity={threat.severity} />
-        <strong className="capitalize">{threat.severity}</strong>
-        {category && <span className="text-ink-soft">{category}, OWASP LLM Top 10</span>}
-      </p>
-      <p className="mt-4 max-w-[66ch] text-lg leading-snug">{threat.description}</p>
+      <div className="print:break-inside-avoid">
+        <h2 id={`threat-${number}-name`} className="text-section">
+          {number}. {threat.name}
+        </h2>
+        <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
+          <SeverityMark severity={threat.severity} />
+          <strong className="capitalize">{threat.severity}</strong>
+          {category && <span className="text-ink-soft">{category}, OWASP LLM Top 10</span>}
+        </p>
+        <p className="mt-4 max-w-[66ch] text-lg leading-snug">{threat.description}</p>
+      </div>
 
       {threat.document_check && (
-        <DocumentFindings check={threat.document_check} severity={threat.severity} />
+        <DocumentFindings check={threat.document_check} severity={threat.severity} found={threat.found_in_document} />
       )}
       {threat.severity_reasoning && threat.document_check && (
         <p className="mt-4 max-w-[66ch] text-[0.9375rem] text-ink-soft">

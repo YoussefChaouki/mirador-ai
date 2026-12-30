@@ -32,6 +32,12 @@ When the document says nothing about a threat, the severity did not move in any 
   three extra ones are one threat, the agent's GitHub rights: it stayed at high instead
   of rising to critical.
 
+## Changed since
+
+These figures describe commit `b4d62e9`. Since then, the Reader completes its quotes from the
+source, checks each point it reports as missing, and looks for threats nobody listed. The
+measurement has to be repeated.
+
 ## Limits
 
 - The documents are fictional, and one author wrote them, the threats and the answers.

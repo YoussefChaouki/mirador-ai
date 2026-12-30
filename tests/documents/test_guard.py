@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mirador.documents.guard import clean_text, contains_quote, reads_like_an_order
+from mirador.documents.guard import clean_text, reads_like_an_order, source_quote
 
 
 @pytest.mark.parametrize(
@@ -47,6 +47,17 @@ def test_invisible_characters_do_not_hide_an_order() -> None:
 
 def test_quote_must_be_in_the_passage() -> None:
     passage = "Every refund above 50 euros needs the agent’s approval.\nNo exception."
-    assert contains_quote(passage, "needs the agent's  approval. No exception")
-    assert not contains_quote(passage, "Every refund needs the agent's approval")
-    assert not contains_quote(passage, "refund")  # too short to prove anything
+    assert source_quote(passage, "needs the agent's  approval. No exception")
+    assert not source_quote(passage, "Every refund needs the agent's approval")
+    assert not source_quote(passage, "refund")  # too short to prove anything
+
+
+def test_a_quote_cut_short_is_completed_from_the_source() -> None:
+    passage = "The text is added to the prompt\nas it is. Nothing filters it."
+    assert source_quote(passage, "the text is added to the prompt as it.") == (
+        "The text is added to the prompt as it is."
+    )
+
+
+def test_a_quote_cannot_stop_inside_a_word() -> None:
+    assert source_quote("Accounts are never unprotected here.", "Accounts are never un") is None

@@ -44,16 +44,37 @@ def reads_like_an_order(text: str) -> bool:
     return _ORDERS.search(re.sub(r"\s+", " ", text)) is not None
 
 
-def contains_quote(passage: str, quote: str) -> bool:
-    """Tell whether ``quote`` is in ``passage``, whatever the spacing and case."""
+def source_quote(passage: str, quote: str) -> str | None:
+    """Return the words of ``passage`` that ``quote`` repeats, or ``None``.
+
+    Spacing, case and typography may differ. The words come from the passage, up
+    to the end of the sentence, so a quote cut short by the model reads whole.
+    """
     needle = _comparable(quote)
-    return len(needle) >= _MIN_QUOTE_CHARS and needle in _comparable(passage)
+    if len(needle) < _MIN_QUOTE_CHARS:
+        return None
+    pattern = r"\s+".join(re.escape(word) for word in needle.split(" "))
+    # One character for one character, so that positions match the passage.
+    folded = "".join(
+        c.casefold() if len(c.casefold()) == 1 else c for c in passage.translate(_TYPOGRAPHY)
+    )
+    match = re.search(rf"(?<!\w){pattern}(?!\w)", folded)
+    if match is None:
+        return None
+    end = match.end()
+    rest = _SENTENCE_END.search(passage, end)
+    if rest and rest.end() - end <= _MAX_COMPLETION_CHARS:
+        end = rest.end()
+    return re.sub(r"\s+", " ", passage[match.start() : end]).strip()
 
 
 _MIN_QUOTE_CHARS = 12
+_MAX_COMPLETION_CHARS = 200
+_SENTENCE_END = re.compile(r"[.!?…](?=\s|$)")
 _TYPOGRAPHY = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-"})  # noqa: RUF001
 
 
 def _comparable(text: str) -> str:
-    plain = unicodedata.normalize("NFKC", text).translate(_TYPOGRAPHY).casefold()
-    return re.sub(r"\s+", " ", plain).strip(" .\"'")
+    plain = unicodedata.normalize("NFKC", text).translate(_TYPOGRAPHY)
+    folded = "".join(c.casefold() if len(c.casefold()) == 1 else c for c in plain)
+    return re.sub(r"\s+", " ", folded).strip(" .\"'")

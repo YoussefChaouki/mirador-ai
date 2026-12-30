@@ -179,6 +179,9 @@ else:
 4. La sévérité bouge d'un niveau au plus, et seulement avec une citation vérifiée
 5. Sans citation : `not_documented`, sévérité inchangée
 
+Il cherche ensuite, pour chaque catégorie OWASP non couverte, une faiblesse que le document montre
+(`found_in_document`), puis la couverture du Critic est recalculée.
+
 Voir [ADR-0013](adr/0013-system-document-reader.md).
 
 ---

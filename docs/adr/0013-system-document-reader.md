@@ -14,9 +14,16 @@ ailleurs, dans un document d'architecture. L'utilisateur peut maintenant dépose
 document. Il choisit ses recherches, les reformule si les passages ne répondent pas, puis conclut.
 Trois tours de recherche au plus.
 
+**Il cherche aussi ce que l'analyse a manqué.** Pour chaque catégorie OWASP qu'aucune menace ne
+couvre, il regarde si le document montre une faiblesse. Elle devient une menace seulement avec une
+citation vérifiée. Ajouté le 30 décembre : la première analyse réelle avait manqué des réponses
+affichées en HTML brut, pourtant écrites dans le document.
+
 **Le modèle propose, le code décide.** Une citation ne compte que si elle figure mot pour mot dans
 le passage. La sévérité ne bouge que si une citation vérifiée va dans ce sens, et d'un niveau au
 plus. Sans citation, le rapport dit « non documenté » et garde la note.
+La citation affichée vient du document, complétée jusqu'à la fin de la phrase. Un point annoncé
+comme absent est d'abord cherché dans le document.
 
 **Recherche hybride dans Postgres.** Vecteurs et mots exacts, fusionnés par rang. Pas de nouvelle
 base : pgvector est déjà là, et un document tient en quelques centaines de passages.
@@ -32,7 +39,8 @@ Un document est un texte non fiable : il peut contenir un ordre adressé au mod�
 1. Les passages qui ressemblent à un ordre sont écartés de la recherche et montrés à l'utilisateur.
 2. Le Reader est le seul agent qui voit le document, et chercher dedans est son seul outil.
 3. Les passages sont entourés d'une marque tirée au hasard et présentés comme des données.
-4. Quoi que dise le document, la note baisse d'un niveau au plus, avec la citation affichée.
+4. Quoi que dise le document, la note baisse d'un niveau au plus, avec la citation affichée. Il peut
+   ajouter une fausse menace, mais jamais en retirer une.
 5. Le PDF est lu dans un processus séparé, sans les secrets, avec une limite de temps.
 
 ## Mesure
@@ -59,4 +67,4 @@ unique la remplacera. Détails dans [EVAL_READER](../EVAL_READER.md).
   chaque menace et l'ordre caché atteint le modèle à coup sûr.
 - **Une seule recherche par menace.** C'est le RAG habituel, gardé comme point de comparaison dans
   `scripts/eval_reader.py`.
-- **Donner le document à l'Analyst.** Un ordre caché aurait alors pu créer ou effacer des menaces.
+- **Donner le document à l'Analyst.** Un ordre caché aurait alors pu effacer des menaces.

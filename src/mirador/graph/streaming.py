@@ -145,6 +145,7 @@ def _summarise_node_state(node_state: Any, node_name: str = "") -> dict[str, Any
         summary["severity_changes_count"] = sum(
             s.severity != check.previous_severity for s, check in checks
         )
+        summary["new_threats_count"] = sum(s.found_in_document for s, _ in checks)
         summary["document_searches_count"] = sum(len(check.searches) for _, check in checks)
     critic = node_state.get("critic_report")
     if critic is not None and hasattr(critic, "recommendation"):
