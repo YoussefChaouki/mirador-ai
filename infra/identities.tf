@@ -1,6 +1,6 @@
 # One identity per role, so that each holds only the rights it uses.
 #   app     the API: calls the models, reads and writes reports
-#   web     the interface: reads the sign-in secret
+#   web     the interface: reads the GitHub sign-in secret
 #   setup   the migration job: owns the database schema
 #   deploy  GitHub Actions: changes image versions
 resource "azurerm_user_assigned_identity" "main" {

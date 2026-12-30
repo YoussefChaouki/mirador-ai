@@ -3,8 +3,13 @@ output "web_url" {
   value       = local.web_url
 }
 
+output "github_callback_url" {
+  description = "Callback address to give to the GitHub OAuth app."
+  value       = "${local.web_url}/.auth/login/github/callback"
+}
+
 output "key_vault_name" {
-  description = "Vault that receives the OpenAI key when openai_direct is used."
+  description = "Vault that receives the secrets stored by hand."
   value       = azurerm_key_vault.main.name
 }
 

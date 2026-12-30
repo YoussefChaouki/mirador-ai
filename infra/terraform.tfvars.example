@@ -3,6 +3,11 @@ subscription_id = "00000000-0000-0000-0000-000000000000"
 budget_emails   = ["you@example.com"]
 image_tag       = "full commit SHA of a published image"
 
+# Steps 6 and 8 of the README: sign-in, then start.
+# github_client_id   = "client ID of the GitHub OAuth app"
+# allowed_github_ids = ["12345678"]
+# running            = true
+
 # location     = "westus3"
 # chat_model   = { name = "gpt-oss-120b", format = "OpenAI-OSS", version = "1", capacity = 250 }
-# database_sku = "B_Standard_B2ats_v2"
+# database_sku = "B_Standard_B1ms"

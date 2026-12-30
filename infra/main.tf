@@ -5,6 +5,8 @@ locals {
   # Some names are unique across Azure: derive a stable suffix.
   suffix        = substr(sha1("${var.subscription_id}/${var.environment}"), 0, 6)
   database_name = "mirador"
+  # Copies of each resource that costs money: see the "running" variable.
+  running = var.running ? 1 : 0
   tags = {
     project     = "mirador"
     environment = var.environment

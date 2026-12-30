@@ -16,7 +16,8 @@ Mirador ne tournait qu'en local, avec une clé OpenAI et un mot de passe de base
 | Modèles | Microsoft Foundry, API v1 compatible OpenAI | Le code reste le même en local et sur Azure |
 | Modèle | `gpt-oss-120b`, vendu par Azure en paiement à l'usage | Le seul modèle généraliste récent avec un quota confortable sur l'abonnement étudiant |
 | Secrets | Identités managées, une par rôle | Ni clé de modèle ni mot de passe de base n'existe |
-| Connexion | Microsoft Entra ID devant l'interface, liste de personnes | L'API est privée et n'a pas d'authentification à écrire |
+| Connexion | GitHub devant l'interface, liste de comptes autorisés | Le répertoire de l'école interdit aux étudiants d'inscrire une application Entra |
+| Dépenses | Un paramètre `running` crée ou supprime la base et les conteneurs | Rien n'est facturé à l'heure tant que l'application ne sert pas |
 | Déploiement | GitHub Actions par OIDC, approbation manuelle | Aucun secret Azure sur GitHub |
 | Versions | Terraform crée, GitHub Actions change les images | Un déploiement ne peut pas modifier l'infrastructure |
 
@@ -26,14 +27,19 @@ vide le désactive.
 ## Simplifications assumées
 
 - **Base joignable depuis tout Azure.** La règle réseau n'exclut pas les autres clients d'Azure :
-  la barrière est la connexion Entra. Un réseau privé la fermerait, contre un coût fixe.
+  la barrière est l'authentification Entra de la base, sans mot de passe. Un réseau privé la fermerait, contre un coût fixe.
 - **Une région, un abonnement, une instance au plus.** Pas de reprise après la perte d'une région.
-- **Un secret subsiste**, celui de la connexion Microsoft. Il est dans Key Vault, mais aussi dans
-  l'état Terraform, dont le stockage est privé et sans clé d'accès.
+- **Un secret subsiste**, celui de l'application GitHub. Il est déposé à la main dans Key Vault
+  et ne passe ni par Terraform ni par son état.
+- **L'autorisation est dans le code.** Container Apps vérifie l'identité, mais accepte tout compte
+  GitHub. `frontend/proxy.ts` compare donc l'identifiant numérique du compte à une liste, avant
+  toute page et tout appel à l'API. En entreprise, Entra ID ferait ce tri avant l'application :
+  c'était le premier choix, et il ne changerait que `infra/signin.tf`.
 - **Région imposée : West US 3.** L'abonnement étudiant n'autorise que cinq régions (Spain
   Central, Germany West Central, Denmark East, Belgium Central, West US 3), et
-  c'est là que le quota de modèles a été vérifié. Elle n'offre, selon la documentation, que les petites tailles
-  de base v2 : la plus petite a 1 Gio de mémoire, ce qui suffit pour 245 motifs.
+  c'est là que le quota de modèles a été vérifié.
+- **Petite base, `B1ms`.** Elle a 2 Gio de mémoire, ce qui suffit pour 245 motifs, et c'est la
+  taille couverte par l'offre gratuite d'Azure pour les nouveaux clients.
 - **Données hors d'Europe.** La région est aux États-Unis, et le type « Global Standard » peut
   traiter une requête dans une autre région.
 - **Qualité non mesurée sur ce modèle.** L'évaluation publiée porte sur `gpt-6-luna`, refusé sur

@@ -51,3 +51,4 @@ tests/eval/results.json
 *.tfstate*
 *.tfvars
 *.tfplan
+infra/plan.txt
