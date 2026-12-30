@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     "Describe an AI system in plain English. Five agents search MITRE ATLAS, arXiv and NVD, then write a threat report that cites its sources.",
 };
 
-export const viewport: Viewport = { themeColor: "#ffc800" };
+export const viewport: Viewport = { themeColor: "#ff9440" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
