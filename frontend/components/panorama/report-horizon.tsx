@@ -20,7 +20,7 @@ function Layout({
   className: string;
 }) {
   const slot = width / threats.length;
-  // Too narrow for the word: the number alone, the height still tells.
+  // Too narrow for the word: the height still tells.
   const wordy = slot >= 58;
   return (
     <svg
@@ -38,11 +38,8 @@ function Layout({
             <path d={drawn.body} className="summit-body fill-sign" />
             <path d={drawn.shade} fill="currentColor" />
             <path d={drawn.ridge} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-            <text x={summit.x} y={top - (wordy ? 28 : 10)} fontSize={22} fontWeight={800} fill="currentColor" textAnchor="middle">
-              {i + 1}
-            </text>
             {wordy && (
-              <text x={summit.x} y={top - 10} fontSize={15} fontWeight={500} fill="currentColor" textAnchor="middle" className="capitalize">
+              <text x={summit.x} y={top - 12} fontSize={slot >= 100 ? 18 : 15} fontWeight={700} fill="currentColor" textAnchor="middle" className="capitalize">
                 {threat.severity}
               </text>
             )}
