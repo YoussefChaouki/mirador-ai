@@ -35,6 +35,14 @@ Un document est un texte non fiable : il peut contenir un ordre adressé au mod�
 4. Quoi que dise le document, la note baisse d'un niveau au plus, avec la citation affichée.
 5. Le PDF est lu dans un processus séparé, sans les secrets, avec une limite de temps.
 
+## Mesure
+
+Sur 22 menaces et trois systèmes fictifs, le document fait passer les gravités justes de 57 % à
+80 %. Une recherche unique fait 87 %, avec deux fois moins d'appels : sur des documents de 8 ou 9
+passages, elle lit presque tout. **L'intérêt des recherches répétées n'est donc pas démontré.** On
+garde la boucle pour les documents longs, à mesurer. Si elle n'y apporte rien, une recherche
+unique la remplacera. Détails dans [EVAL_READER](../EVAL_READER.md).
+
 ## Limites
 
 - Le premier filtre repose sur des expressions, en français et en anglais. Une phrase tournée
