@@ -112,8 +112,10 @@ Measured on 2026-12-30: 22 threats on 3 fictional systems, 3 runs each
 
 | | No document | One search | Reader |
 |--|--|--|--|
-| Right severity, documented threats | 57% | 87% | 80% |
-| Threats rated too low | 17% | 3% | 3% |
+| Right severity, documented threats | 50% | 89% | 80% |
+| Threats rated too low | 20% | 0% | 2% |
+
+From the document alone, the Reader also finds 24 of the 27 weaknesses planted in it.
 
 The document makes the difference. Letting the agent search several times does not beat a
 single search on these short documents; longer ones still have to be tested.
