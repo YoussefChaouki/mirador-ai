@@ -60,6 +60,8 @@ unique la remplacera. Détails dans [EVAL_READER](../EVAL_READER.md).
 - La recherche de menaces oubliées ne porte que sur les catégories OWASP sans menace, et en ajoute
   une au plus par catégorie. Une faille secondaire dans une catégorie déjà couverte peut manquer :
   sur un essai réel, des données jamais effacées de l'index vectoriel n'ont pas été relevées.
+- Deux analyses du même document ne donnent pas la même liste. Sur l'essai réel, des journaux que
+  personne ne relit ont été relevés une fois sur deux.
 - Une menace trouvée est fondue dans une autre quand elles partagent l'essentiel de leurs citations.
 - Les PDF scannés sont refusés, faute de reconnaissance de caractères.
 - Les citations restent dans le rapport après l'effacement du document.

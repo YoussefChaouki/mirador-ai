@@ -295,20 +295,27 @@ def _merge_repeats(checked: list[ThreatSurface], found: list[ThreatSurface]) -> 
     """Add the found threats to the others, or to the one that already tells the same story.
 
     Two threats are the same when most of the quotes behind the new one, and two
-    at least, also raise the other. One shared fact can serve two distinct threats.
+    at least, also raise the other and make up half of its case: a prompt injection
+    can mention a leak in passing. One shared fact can serve two distinct threats.
     A new threat is never folded into a less severe one.
     """
     threats = list(checked)
     for new in found:
         facts = _raising_quotes(new)
-        shared = [len(facts & _raising_quotes(t)) for t in threats]
-        best = max(range(len(threats)), key=shared.__getitem__, default=None)
-        if (
-            best is None
-            or shared[best] < 2
-            or shared[best] * 3 < len(facts) * 2
-            or SEVERITY_ORDER.index(threats[best].severity) < SEVERITY_ORDER.index(new.severity)
-        ):
+        best, closest = None, 0.0
+        for i, threat in enumerate(threats):
+            known_facts = _raising_quotes(threat)
+            shared = len(facts & known_facts)
+            closeness = shared / len(facts | known_facts) if shared else 0.0
+            if (
+                shared >= 2
+                and shared * 3 >= len(facts) * 2
+                and shared * 2 >= len(known_facts)
+                and SEVERITY_ORDER.index(threat.severity) >= SEVERITY_ORDER.index(new.severity)
+                and closeness > closest
+            ):
+                best, closest = i, closeness
+        if best is None:
             threats.append(new)
             continue
         host = threats[best]

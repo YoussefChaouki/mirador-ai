@@ -48,7 +48,7 @@ export function Threat({ threat, number }: { threat: ThreatSurface; number: numb
       </div>
 
       {threat.evidence.length > 0 && (
-        <div className="mt-6">
+        <div className="mt-6 print:break-inside-avoid">
           <h3 className="font-bold">Evidence</h3>
           <Evidence items={threat.evidence.slice(0, SHOWN)} />
           {rest.length > 0 && (
@@ -65,7 +65,7 @@ export function Threat({ threat, number }: { threat: ThreatSurface; number: numb
 
 function Items({ title, items }: { title: string; items: string[] }) {
   return (
-    <div>
+    <div className="print:break-inside-avoid">
       <h3 className="font-bold">{title}</h3>
       <ul className="mt-1.5 list-disc space-y-1.5 pl-5 leading-snug">
         {items.map((item) => (

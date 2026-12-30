@@ -336,3 +336,25 @@ def test_a_found_threat_that_repeats_another_completes_it() -> None:
 def test_a_distinct_threat_stays_apart(new: ThreatSurface) -> None:
     known = _checked("leak", Severity.HIGH, "one index", "full text")
     assert _merge_repeats([known], [new]) == [known, new]
+
+
+def test_a_repeat_joins_the_threat_it_is_really_about() -> None:
+    # Taken from a real run: both threats quote the shared index.
+    injection = _checked(
+        "injection",
+        Severity.HIGH,
+        "added as it is",
+        "hidden text",
+        "no filter for orders",
+        "one index",
+        "other candidates",
+    )
+    leak = _checked(
+        "leak", Severity.HIGH, "one index", "other candidates", "health data", "not masked"
+    )
+    new = _checked("shared", Severity.HIGH, "one index", "no filter", "other candidates")
+
+    first, second = _merge_repeats([injection, leak], [new])
+
+    assert first == injection
+    assert second.mitigations == ["Fix leak", "Fix shared"]
