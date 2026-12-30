@@ -1,19 +1,20 @@
 import type { Config } from "tailwindcss";
 
-// Trail-sign palette: black on yellow, with white for reading. Severity
-// colours appear only on severity marks, always next to a word or a count.
+// Trail-sign palette: black on orange, with white for reading. Severity
+// colours appear only on severity marks, always next to a word or a count, and
+// stay away from the orange of the brand.
 const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        sign: { DEFAULT: "#ffc800", deep: "#f0b800" },
-        ink: { DEFAULT: "#141414", soft: "#5a5a56" },
-        rule: "#d6d6d2",
+        sign: { DEFAULT: "#ff9440", deep: "#f07f26" },
+        ink: { DEFAULT: "#1a1310", soft: "#5f5650" },
+        rule: "#dad4cf",
         sev: {
-          critical: "#a8001c",
-          high: "#e2500b",
-          medium: "#e0a100",
+          critical: "#7d0a2c",
+          high: "#d6284b",
+          medium: "#b98a1d",
           low: "#8796a1",
         },
       },

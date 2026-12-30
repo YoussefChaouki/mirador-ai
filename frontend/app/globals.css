@@ -53,7 +53,10 @@
     outline-color: theme("colors.ink.DEFAULT");
   }
   .signpost:disabled {
-    @apply cursor-not-allowed opacity-50;
+    @apply cursor-not-allowed text-white;
+  }
+  .signpost:disabled::before {
+    opacity: 0.6;
   }
 
   .waypoint-active::after {
@@ -79,7 +82,7 @@
   outline: none;
 }
 .summit:hover .summit-body {
-  fill: #ffdc5c;
+  fill: #ffb577;
 }
 .summit:focus-visible path[stroke] {
   stroke-width: 4;

@@ -6,7 +6,7 @@ Next.js 16 interface of the Mirador threat analyzer.
 
 A *mirador* is a lookout point. The interface borrows from what you find at one:
 the engraved orientation table that names every summit on the horizon, and the
-black-on-yellow trail sign.
+black-on-orange trail sign.
 
 - **Height means severity or rank.** On the home page, ten summits stand for the
   OWASP LLM Top 10 and the first rank is the highest. In a report, each threat is
@@ -14,7 +14,7 @@ black-on-yellow trail sign.
   summits become small marks.
 - **The drawings are code.** `lib/engraving.ts` draws them as SVG paths from a
   seed, on the server, with no image files.
-- **Yellow, black, white.** Severity colors appear only on severity marks, next
+- **Orange, black, white.** Severity colors appear only on severity marks, next
   to a word or a count. One typeface, Overpass, served by the app itself.
 
 Colors and type sizes live in `tailwind.config.ts`.
