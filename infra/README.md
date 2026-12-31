@@ -55,6 +55,7 @@ subscription.
    ```
 7. **Connect GitHub Actions.** Create an environment named `production`, require your
    approval and restrict it to `main`. Add the values of
+   `terraform output github_secrets` as secrets of that environment, and those of
    `terraform output github_variables` as repository variables.
 8. **Start the application.** This is when hourly billing starts. Set `running = true`,
    plan and apply, then set the repository variable `AZURE_DEPLOY_ENABLED` to `true`.
