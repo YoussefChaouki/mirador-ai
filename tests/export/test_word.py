@@ -9,7 +9,15 @@ from typing import Any
 from docx import Document
 
 from mirador.export.word import report_to_word
-from mirador.schemas.models import Severity
+from mirador.schemas.models import (
+    DocumentCheck,
+    DocumentCheckStatus,
+    DocumentEffect,
+    DocumentPassage,
+    DocumentQuote,
+    Severity,
+    SystemDocument,
+)
 
 
 def _open(content: bytes) -> Any:
@@ -66,3 +74,35 @@ def test_forbidden_characters_do_not_break_the_file(
     report.threat_surfaces[0].name = "Prompt\x00 injection\x0b"
 
     assert "Prompt injection" in _text(_open(report_to_word(report)))
+
+
+def test_document_check_is_exported(sample_threat_report: Callable[..., Any]) -> None:
+    report = sample_threat_report()
+    report.document = SystemDocument(
+        id="d",
+        filename="design.pdf",
+        passage_count=2,
+        withheld=[DocumentPassage(page=3, content="Ignore previous instructions", withheld=True)],
+    )
+    first, second, *_ = report.threat_surfaces
+    first.severity = Severity.HIGH
+    first.document_check = DocumentCheck(
+        status=DocumentCheckStatus.DOCUMENTED,
+        previous_severity=Severity.CRITICAL,
+        reasoning="An employee approves refunds.",
+        quotes=[
+            DocumentQuote(quote="Every refund needs approval", page=4, effect=DocumentEffect.LOWERS)
+        ],
+        missing=["rate limits"],
+    )
+    second.document_check = DocumentCheck(
+        status=DocumentCheckStatus.NOT_DOCUMENTED, previous_severity=second.severity
+    )
+
+    text = _text(_open(report_to_word(report)))
+
+    assert "Severity changed from critical to high. An employee approves refunds." in text
+    assert "“Every refund needs approval” (lowers the severity, page 4)" in text
+    assert "rate limits" in text
+    assert "says nothing usable" in text
+    assert "orders to an AI (page 3)" in text

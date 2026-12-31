@@ -34,6 +34,7 @@ from typing import Any, cast
 from mirador.agents.base import AgentBase
 from mirador.exceptions import AgentError
 from mirador.observability.langfuse import get_langfuse_handler
+from mirador.observability.usage import usage_counter
 from mirador.owasp import OWASP_LLM_TOP10, owasp_codes
 from mirador.schemas.models import (
     AgentState,
@@ -95,7 +96,8 @@ class CriticAgent(AgentBase):
     def _callbacks(self, state: AgentState) -> list[Any]:
         # Override the base helper so tests can patch the critic-local
         # ``get_langfuse_handler`` symbol (the existing critic suite does).
-        return [get_langfuse_handler(state["session_id"])]
+        session_id = state["session_id"]
+        return [get_langfuse_handler(session_id), usage_counter(session_id)]
 
     def _config(self, callbacks: list[Any], iteration: int, step: str) -> dict[str, Any]:
         return {
@@ -236,7 +238,7 @@ class CriticAgent(AgentBase):
         """
         if not applicable:
             return report
-        covered = _covered_categories(surfaces) & set(applicable)
+        covered = covered_categories(surfaces) & set(applicable)
         coverage = round(len(covered) / len(applicable), 4)
         # Always logged — the score drives the loop, so the breakdown must
         # be observable on every pass, not only when the LLM disagreed.
@@ -261,7 +263,11 @@ class CriticAgent(AgentBase):
             if not any(category in gap for gap in gaps):
                 gaps.append(f"{category} ({OWASP_LLM_TOP10[category].name}) not covered")
 
-        update: dict[str, Any] = {"overall_score": coverage, "gaps": gaps}
+        update: dict[str, Any] = {
+            "overall_score": coverage,
+            "gaps": gaps,
+            "applicable_categories": applicable,
+        }
         if report.recommendation == Recommendation.RE_RESEARCH:
             update["re_research_tasks"] = _supplement_tasks(
                 list(report.re_research_tasks),
@@ -272,10 +278,11 @@ class CriticAgent(AgentBase):
     # ----- guardrails -------------------------------------------------------
 
     def _apply_guardrails(self, report: CriticReport, state: AgentState) -> CriticReport:
-        """Force APPROVE when searching further is pointless.
+        """Let the measured coverage decide, not the model.
 
-        That is when coverage is sufficient, when it did not improve since the
-        previous pass, or when max_iterations is reached.
+        APPROVE when searching further is pointless: coverage is sufficient, did
+        not improve since the previous pass, or max_iterations is reached.
+        RE_RESEARCH otherwise, also when the model was ready to approve.
         """
         max_iterations = get_settings().max_iterations
         iteration = state["iteration_count"]
@@ -296,6 +303,18 @@ class CriticAgent(AgentBase):
                     "re_research_tasks": [],
                 },
             )
+        if not force and report.recommendation != Recommendation.RE_RESEARCH:
+            self._logger.warning(
+                "critic_force_re_research", score=report.overall_score, iteration=iteration
+            )
+            covered = covered_categories(state["threat_surfaces"])
+            uncovered = [c for c in report.applicable_categories if c not in covered]
+            return report.model_copy(
+                update={
+                    "recommendation": Recommendation.RE_RESEARCH,
+                    "re_research_tasks": _supplement_tasks([], uncovered),
+                },
+            )
         return report
 
 
@@ -304,7 +323,7 @@ class CriticAgent(AgentBase):
 # ---------------------------------------------------------------------------
 
 
-def _covered_categories(surfaces: list[ThreatSurface]) -> set[str]:
+def covered_categories(surfaces: list[ThreatSurface]) -> set[str]:
     """Canonical OWASP codes referenced by the surfaces' ``owasp_category``.
 
     Tolerates the formats real LLMs emit: ``"LLM01"``, ``"LLM01: Prompt
@@ -316,6 +335,24 @@ def _covered_categories(surfaces: list[ThreatSurface]) -> set[str]:
             continue
         out.update(owasp_codes(surface.owasp_category))
     return out
+
+
+def count_new_threats(report: CriticReport, found: list[ThreatSurface]) -> CriticReport:
+    """Update coverage and gaps with the threats the Reader added."""
+    new = covered_categories(found)
+    if not new or not report.applicable_categories:
+        return report
+    # The document can show that a category applies although the critic, who only
+    # knows the short description, had set it aside.
+    applicable = [c for c in OWASP_LLM_TOP10 if c in new or c in report.applicable_categories]
+    covered = report.overall_score * len(report.applicable_categories) + len(new)
+    return report.model_copy(
+        update={
+            "applicable_categories": applicable,
+            "overall_score": round(min(1.0, covered / len(applicable)), 4),
+            "gaps": [g for g in report.gaps if not (codes := set(owasp_codes(g))) or codes - new],
+        }
+    )
 
 
 def _supplement_tasks(

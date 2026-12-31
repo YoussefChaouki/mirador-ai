@@ -100,6 +100,30 @@ internal service (SSO, private VPC, trusted users) yields medium-only — the
 distribution tracks the target's actual trust boundaries instead of
 defaulting to HIGH.
 
+### With a document describing the system
+
+Upload an architecture document (PDF or Markdown) and an optional sixth agent, the
+Reader, checks each threat against it. It moves the severity by one level at most, and
+only with a quote found word for word in the document. It also adds the threats that only
+the document reveals.
+
+Two ways to search the document were measured on 2026-12-30: one search made with the text of
+the threat, or an agent that chooses its searches and starts again. The single search won both
+times, and it is the one in use.
+
+| | No document | One search, in use | Agent that searches again |
+|--|--|--|--|
+| Right severity, 3 short documents ([details](docs/EVAL_READER.md)) | 50% | **89%** | 80% |
+| Right severity, long document, answer far from the rule ([details](docs/EVAL_LONG_DOCUMENT.md)) | n/a | **69%** | 40% |
+
+All these documents are fictional. The rule that decided between the two was written before the
+long test.
+
+From the document alone, the Reader also finds 24 of the 27 weaknesses planted in it.
+
+A sample is in [`examples/`](examples/), and the design in
+[ADR-0013](docs/adr/0013-system-document-reader.md).
+
 ## Architecture
 
 - **Agents** (`src/mirador/agents/`) — five async LangGraph nodes sharing a
@@ -155,7 +179,8 @@ applied to a subscription yet.
 
 ```
 src/mirador/
-├── agents/          planner · researcher · analyst · critic · writer
+├── agents/          planner · researcher · analyst · critic · reader · writer
+├── documents/       reading, injection guard and search of the uploaded document
 ├── graph/           LangGraph StateGraph, routing, SSE streaming
 ├── memory/          working (Redis) · episodic & semantic (pgvector)
 ├── mcp/             stdio client + tool registry

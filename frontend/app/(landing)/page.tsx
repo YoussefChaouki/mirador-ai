@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Footer } from "@/components/footer";
+import { OwnDocument } from "@/components/landing/own-document";
 import { SampleReport } from "@/components/landing/sample-report";
 import { Steps } from "@/components/landing/steps";
 import { Nav } from "@/components/nav";
@@ -28,6 +29,7 @@ export default function LandingPage() {
         </section>
 
         <SampleReport />
+        <OwnDocument />
         <Steps />
 
         <section className="overflow-hidden bg-sign">

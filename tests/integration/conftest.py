@@ -183,9 +183,10 @@ class ContextAwareMockLLM(_FakeRoutingLLM):
             return _FakeResp(_critic_eval_payload(rec, self.critic_eval_calls))
         if "OWASP LLM Top 10 catalogue" in prompt:
             self.critic_filter_calls += 1
-            # Mark every category applicable so the score arithmetic in the
-            # Critic prompt is fully driven by the queued recommendation.
-            return _FakeResp(json.dumps(list(OWASP_LLM_TOP10)))
+            # The measured coverage decides, so it has to match the recommendation:
+            # one covered category out of one, or out of ten.
+            approve = self._recs[:1] == [Recommendation.APPROVE]
+            return _FakeResp(json.dumps(["LLM01"] if approve else list(OWASP_LLM_TOP10)))
         if "Planner agent" in prompt:
             self.agent_calls.append("planner")
         elif "gate the Analyst" in prompt or "Analyst agent" in prompt:

@@ -12,10 +12,12 @@ from typing import cast
 from unittest.mock import AsyncMock
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
 
 from mirador.agents.writer import WriterAgent
 from mirador.exceptions import AgentError, MemoryLayerError
+from mirador.observability.usage import collect_usage, usage_counter
 from mirador.schemas.models import (
     AgentState,
     CriticReport,
@@ -137,41 +139,32 @@ async def test_writer_assembles_threat_report() -> None:
     assert report.metadata["finding_count"] == 1
 
 
-async def test_metadata_contains_token_count() -> None:
-    surfaces = [_surface("Prompt Injection", Severity.HIGH, ["x"])]
-    messages = [
-        HumanMessage(content="Analyse the architecture for prompt injection risks."),
-        AIMessage(content="Identified two attack vectors in the RAG retrieval layer."),
-    ]
-    state = _state(surfaces=surfaces, critic=_critic(), messages=messages)
+async def test_metadata_adds_up_the_calls_of_the_session() -> None:
+    state = _state(surfaces=[_surface("Prompt Injection", Severity.HIGH, ["x"])], critic=_critic())
+    answer = AIMessage(
+        content="ok",
+        usage_metadata={"input_tokens": 900_000, "output_tokens": 100_000, "total_tokens": 10**6},
+        response_metadata={"model_name": "gpt-6-luna-2026-10-01"},
+    )
+    result = LLMResult(generations=[[ChatGeneration(message=answer)]])
+    for _ in range(2):
+        usage_counter(state["session_id"]).on_llm_end(result)
 
-    out = await WriterAgent().run(state)
-    assert out["threat_report"].metadata["total_tokens"] > 0  # type: ignore[union-attr]
+    metadata = (await WriterAgent().run(state))["threat_report"].metadata  # type: ignore[union-attr]
 
-
-async def test_metadata_token_count_zero_for_empty_messages() -> None:
-    surfaces = [_surface("Prompt Injection", Severity.HIGH, ["x"])]
-    state = _state(surfaces=surfaces, critic=_critic(), messages=[])
-
-    out = await WriterAgent().run(state)
-    assert out["threat_report"].metadata["total_tokens"] == 0  # type: ignore[union-attr]
+    assert metadata["total_tokens"] == 2_000_000
+    assert metadata["estimated_cost_usd"] == pytest.approx(0.28)
+    assert collect_usage(state["session_id"]) == (0, 0.0)
 
 
-async def test_metadata_contains_cost() -> None:
-    surfaces = [_surface("Prompt Injection", Severity.HIGH, ["x"])]
-    # ~ a few hundred tokens of content guarantees a non-zero cost.
-    messages = [
-        HumanMessage(content="Describe prompt injection threats. " * 40),
-        AIMessage(content="Here is a detailed answer with attack vectors. " * 40),
-    ]
-    state = _state(surfaces=surfaces, critic=_critic(), messages=messages)
-
-    out = await WriterAgent().run(state)
-    metadata = out["threat_report"].metadata  # type: ignore[union-attr]
-    assert metadata["estimated_cost_usd"] > 0.0
-    # GPT-4o pricing: input $5/1M, output $15/1M with 70/30 split → $8/1M average.
-    expected = metadata["total_tokens"] * 8.0 / 1_000_000
-    assert metadata["estimated_cost_usd"] == pytest.approx(expected, rel=1e-3)
+async def test_no_cost_is_given_for_a_model_without_a_known_price() -> None:
+    answer = AIMessage(
+        content="ok",
+        usage_metadata={"input_tokens": 5, "output_tokens": 5, "total_tokens": 10},
+        response_metadata={"model_name": "other-model"},
+    )
+    usage_counter("s-unknown").on_llm_end(LLMResult(generations=[[ChatGeneration(message=answer)]]))
+    assert collect_usage("s-unknown") == (10, None)
 
 
 async def test_metadata_contains_latency() -> None:

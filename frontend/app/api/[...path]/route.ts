@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 const ROUTES: Record<string, RegExp> = {
   GET: /^(analyze\/stream|report\/[\w-]+(\/full|\/word)?|reports|health)$/,
-  POST: /^analyze$/,
+  POST: /^(analyze|documents)$/,
 };
 
 async function proxy(
@@ -17,10 +17,12 @@ async function proxy(
     return new Response("Not found", { status: 404 });
   }
 
+  // FormData sets a boundary that the API needs to read the file.
+  const contentType = request.headers.get("Content-Type") ?? "application/json";
   const upstream = await fetch(`${api}/${path}${new URL(request.url).search}`, {
     method: request.method,
-    headers: { "Content-Type": "application/json" },
-    body: request.method === "POST" ? await request.text() : undefined,
+    headers: { "Content-Type": contentType },
+    body: request.method === "POST" ? await request.arrayBuffer() : undefined,
     signal: request.signal,
     cache: "no-store",
   });

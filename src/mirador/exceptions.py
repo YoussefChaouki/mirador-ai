@@ -13,6 +13,10 @@ class MemoryLayerError(MiradorBaseError):
     """Raised by the memory layer (Redis / pgvector)."""
 
 
+class DocumentError(MiradorBaseError):
+    """Raised when an uploaded document cannot be used. Safe to show to the user."""
+
+
 class MCPClientError(MiradorBaseError):
     """Raised by the MCP client when a server call fails."""
 

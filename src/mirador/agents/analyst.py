@@ -55,7 +55,7 @@ _PATTERN_TEXT_CHARS = 300
 _MAX_FINDINGS_IN_PROMPT = 12
 
 # Severity ordering used by the evidence-quality downgrade.
-_SEVERITY_ORDER: list[Severity] = [
+SEVERITY_ORDER: list[Severity] = [
     Severity.LOW,
     Severity.MEDIUM,
     Severity.HIGH,
@@ -282,7 +282,7 @@ class AnalystAgent(AgentBase):
 
         text = str(getattr(response, "content", response)).strip()
         try:
-            payload = _extract_json_object(text)
+            payload = extract_json_object(text)
         except ValueError as exc:
             raise AgentError(f"Analyst could not parse LLM JSON: {exc}") from exc
 
@@ -366,7 +366,7 @@ class AnalystAgent(AgentBase):
             f"{findings_block}\n\n"
             "Related threat patterns (ATLAS / OWASP LLM Top 10):\n"
             f"{patterns_block}\n\n"
-            f"{_SEVERITY_RUBRIC}\n\n"
+            f"{SEVERITY_RUBRIC}\n\n"
             f"{_FEW_SHOT_EXAMPLES}\n\n"
             "Now synthesise ONE ThreatSurface that summarises the threat for "
             "this focus area AGAINST THE TARGET ARCHITECTURE ABOVE.\n"
@@ -403,7 +403,7 @@ class AnalystAgent(AgentBase):
 # --- prompt blocks ---------------------------------------------------------
 
 
-_SEVERITY_RUBRIC = """\
+SEVERITY_RUBRIC = """\
 Severity rubric (CVSS bands + business-impact framing):
 - CRITICAL → Remote code execution, full data exfiltration, or authentication
   bypass on the trust boundary. CVSS ≥ 9.0. Pick this when an untrusted input
@@ -512,10 +512,10 @@ def _maybe_downgrade(
 def _downgrade_severity(severity: Severity) -> Severity:
     """Drop ``severity`` by one band. LOW is a fixed point."""
     try:
-        idx = _SEVERITY_ORDER.index(severity)
+        idx = SEVERITY_ORDER.index(severity)
     except ValueError:
         return severity
-    return _SEVERITY_ORDER[max(0, idx - 1)]
+    return SEVERITY_ORDER[max(0, idx - 1)]
 
 
 def _group_by_focus_area(
@@ -531,7 +531,7 @@ def _group_by_focus_area(
     return dict(groups)
 
 
-def _extract_json_object(text: str) -> dict[str, Any]:
+def extract_json_object(text: str) -> dict[str, Any]:
     """Pull a JSON object out of ``text``, tolerating prose and code fences."""
     candidate = text.strip()
     if candidate.startswith("```"):

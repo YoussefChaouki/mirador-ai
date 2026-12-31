@@ -398,7 +398,7 @@ async def test_langfuse_handler_attached_when_available() -> None:
         await CriticAgent(llm=llm).run(_state())
 
     for cfg in llm.configs:
-        assert cfg["callbacks"] == [sentinel]
+        assert sentinel in cfg["callbacks"]
 
 
 async def test_filter_unparseable_falls_back_to_all_categories() -> None:
@@ -517,5 +517,22 @@ async def test_critic_re_research_without_tasks_fails_validation_then_retry() ->
     out = await CriticAgent(llm=llm).run(_state())
     report = out["critic_report"]
     assert report is not None
+    assert report.recommendation == Recommendation.RE_RESEARCH
+    assert len(report.re_research_tasks) == 1
+
+
+async def test_low_coverage_forces_another_pass_when_the_llm_approves() -> None:
+    """The model approves at 50%: the measured coverage sends the work back."""
+    llm = _FakeLLM(
+        [
+            json.dumps(["LLM01", "LLM10"]),
+            _critic_payload(score=0.9, recommendation=Recommendation.APPROVE, gaps=[]),
+        ],
+    )
+    out = await CriticAgent(llm=llm).run(_state(iteration_count=1))
+
+    report = out["critic_report"]
+    assert report is not None
+    assert report.overall_score == 0.5
     assert report.recommendation == Recommendation.RE_RESEARCH
     assert len(report.re_research_tasks) == 1

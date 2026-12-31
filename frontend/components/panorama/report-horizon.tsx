@@ -39,7 +39,7 @@ function Layout({
             <path d={drawn.shade} fill="currentColor" />
             <path d={drawn.ridge} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
             {wordy && (
-              <text x={summit.x} y={top - 12} fontSize={slot >= 100 ? 18 : 15} fontWeight={700} fill="currentColor" textAnchor="middle" className="capitalize">
+              <text x={summit.x} y={top - 12} fontSize={slot >= 100 ? 18 : Math.min(15, slot * 0.21)} fontWeight={700} fill="currentColor" textAnchor="middle" className="capitalize">
                 {threat.severity}
               </text>
             )}

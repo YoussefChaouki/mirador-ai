@@ -54,3 +54,29 @@ def get_openai_embed_fn(client: Any | None = None) -> EmbedFn:
         return list(response.data[0].embedding)
 
     return _embed
+
+
+_BATCH = 100
+
+
+async def embed_many(texts: list[str], client: Any | None = None) -> list[list[float]]:
+    """Embed many texts with few requests, in the same order.
+
+    Raises:
+        MemoryLayerError: When a request fails.
+    """
+    if client is None:
+        from openai import AsyncOpenAI
+
+        client = AsyncOpenAI(**openai_client_args())
+    vectors: list[list[float]] = []
+    try:
+        for start in range(0, len(texts), _BATCH):
+            response = await client.embeddings.create(
+                model=get_settings().embedding_model,
+                input=texts[start : start + _BATCH],
+            )
+            vectors += [list(item.embedding) for item in response.data]
+    except Exception as exc:  # noqa: BLE001
+        raise MemoryLayerError(f"embedding request failed: {exc}") from exc
+    return vectors

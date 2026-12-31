@@ -33,6 +33,40 @@ export const FindingResult = z.object({
 });
 export type FindingResult = z.infer<typeof FindingResult>;
 
+export const DocumentPassage = z.object({
+  page: z.number().nullable().optional(),
+  section: z.string().nullable().optional(),
+  content: z.string(),
+});
+
+export const SystemDocument = z.object({
+  id: z.string(),
+  filename: z.string(),
+  page_count: z.number().nullable().optional(),
+  passage_count: z.number(),
+  withheld: z.array(DocumentPassage).default([]),
+});
+export type SystemDocument = z.infer<typeof SystemDocument>;
+
+export const DocumentCheck = z.object({
+  status: z.enum(["documented", "not_documented", "failed"]),
+  previous_severity: SeverityEnum,
+  reasoning: z.string().nullable().optional(),
+  quotes: z
+    .array(
+      z.object({
+        quote: z.string(),
+        page: z.number().nullable().optional(),
+        section: z.string().nullable().optional(),
+        effect: z.enum(["raises", "lowers", "neutral"]).default("neutral"),
+      }),
+    )
+    .default([]),
+  missing: z.array(z.string()).default([]),
+  searches: z.array(z.string()).default([]),
+});
+export type DocumentCheck = z.infer<typeof DocumentCheck>;
+
 export const ThreatSurface = z.object({
   id: z.string(),
   name: z.string(),
@@ -44,6 +78,8 @@ export const ThreatSurface = z.object({
   cvss_score: z.number().nullable().optional(),
   owasp_category: z.string().nullable().optional(),
   severity_reasoning: z.string().nullable().optional(),
+  document_check: DocumentCheck.nullable().optional(),
+  found_in_document: z.boolean().default(false),
 });
 export type ThreatSurface = z.infer<typeof ThreatSurface>;
 
@@ -53,6 +89,7 @@ export const CriticReport = z.object({
   bias_warnings: z.array(z.string()).default([]),
   recommendation: RecommendationEnum,
   re_research_tasks: z.array(z.unknown()).default([]),
+  applicable_categories: z.array(z.string()).default([]),
 });
 export type CriticReport = z.infer<typeof CriticReport>;
 
@@ -63,6 +100,7 @@ export const ThreatReport = z.object({
   threat_surfaces: z.array(ThreatSurface).default([]),
   critic_report: CriticReport,
   iteration_count: z.number(),
+  document: SystemDocument.nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).default({}),
 });
 export type ThreatReport = z.infer<typeof ThreatReport>;
@@ -85,7 +123,7 @@ export const ThreatReportSummaryList = z.array(ThreatReportSummary);
 export type ThreatReportSummaryList = z.infer<typeof ThreatReportSummaryList>;
 
 // SSE event from GET /analyze/stream.
-// agent ∈ {pipeline, planner, researcher, analyst, critic, writer}
+// agent ∈ {pipeline, planner, researcher, analyst, critic, reader, writer}
 // event_type ∈ {started, node_completed, error, completed}
 export const AgentEvent = z.object({
   session_id: z.string(),
@@ -102,6 +140,7 @@ export const AGENT_NAMES = [
   "analyst",
   "writer",
   "critic",
+  "reader",
 ] as const;
 export type AgentName = (typeof AGENT_NAMES)[number];
 

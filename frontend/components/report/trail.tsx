@@ -58,7 +58,7 @@ export function Trail({ names }: { names: string[] }) {
               >
                 <span
                   className={cn(
-                    "flex h-8 w-8 items-center justify-center rounded-full border-[3px] border-ink pt-0.5 text-[15px] font-extrabold leading-none",
+                    "flex h-8 w-8 items-center justify-center rounded-full border-[3px] border-ink pt-0.5 text-[0.9375rem] font-extrabold leading-none",
                     i < current ? "bg-ink text-sign" : i === current ? "bg-white" : "bg-sign",
                   )}
                 >

@@ -49,7 +49,7 @@ target_description: str
     "recommendation": "approve"
   },
   "iteration_count": 2,
-  "metadata": {"total_tokens": 18420, "estimated_cost_usd": 0.11, "latency_seconds": 47}
+  "metadata": {"total_tokens": 18420, "estimated_cost_usd": 0.004, "latency_seconds": 47}
 }
 ```
 

@@ -23,8 +23,8 @@ from mirador.api.main import (
     get_pipeline_streamer,
     get_redis,
 )
-from mirador.exceptions import AgentError
-from mirador.schemas.models import AgentEvent
+from mirador.exceptions import AgentError, MemoryLayerError
+from mirador.schemas.models import AgentEvent, SystemDocument
 from mirador.settings import Settings
 
 # ---------------------------------------------------------------------------
@@ -153,6 +153,7 @@ def test_get_analyze_stream_emits_sse_events() -> None:
         target: str,
         session_id: str | None = None,
         pg_pool: Any = None,  # forwarded from the endpoint
+        document: Any = None,
     ) -> AsyncIterator[AgentEvent]:
         assert target == "Architecture description meeting the length minimum for SSE."
         for event in events:
@@ -326,6 +327,70 @@ def test_full_report_returns_404_when_absent(path: str) -> None:
     assert _build_client(pg_pool=None).get(f"/report/missing/{path}").status_code == 404
     pool = _pool_with_full_report(None)
     assert _build_client(pg_pool=pool).get(f"/report/missing/{path}").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# POST /documents, and runs that use one
+# ---------------------------------------------------------------------------
+
+DOCUMENT = SystemDocument(id="doc-1", filename="design.md", passage_count=1)
+
+
+def _upload(client: TestClient, name: str, content: bytes) -> Any:
+    return client.post("/documents", files={"file": (name, content)})
+
+
+def test_upload_indexes_the_document(monkeypatch: pytest.MonkeyPatch) -> None:
+    add = AsyncMock(return_value=DOCUMENT)
+    monkeypatch.setattr(main_module.DocumentStore, "add", add)
+    embed = AsyncMock(return_value=[[0.0]])
+    monkeypatch.setattr(main_module, "embed_many", embed)
+
+    response = _upload(_build_client(pg_pool=MagicMock()), "C:\\docs\\design.md", b"# Access\nSSO.")
+
+    assert response.status_code == 200
+    assert response.json()["id"] == "doc-1"
+    embed.assert_awaited_once_with(["Access\nSSO."])
+    assert add.call_args.args[0] == "design.md"
+
+
+def test_upload_refusals_are_explained(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _build_client(pg_pool=MagicMock())
+
+    refused = _upload(client, "slides.pptx", b"PK")
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "Use a PDF, Markdown or text file."
+
+    assert _upload(client, "big.txt", b"a" * (11 * 1024 * 1024)).status_code == 413
+    assert _upload(_build_client(), "a.md", b"Text.").status_code == 503
+
+    monkeypatch.setattr(main_module, "embed_many", AsyncMock(side_effect=MemoryLayerError("no")))
+    assert _upload(client, "a.md", b"Text.").status_code == 503
+
+
+def test_run_receives_its_document(
+    monkeypatch: pytest.MonkeyPatch, sample_threat_report: Callable[..., Any]
+) -> None:
+    monkeypatch.setattr(main_module.DocumentStore, "get", AsyncMock(return_value=DOCUMENT))
+    runner = AsyncMock(return_value=sample_threat_report())
+    client = _build_client(runner=runner, pg_pool=MagicMock())
+
+    client.post("/analyze", json={"target_description": "x" * 30, "document_id": "doc-1"})
+
+    assert runner.call_args.kwargs["document"] == DOCUMENT
+
+
+def test_run_with_an_expired_document_does_not_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    get = AsyncMock(return_value=None)
+    monkeypatch.setattr(main_module.DocumentStore, "get", get)
+    streamer = MagicMock()
+    client = _build_client(streamer=streamer, pg_pool=MagicMock())
+    params = {"target_description": "x" * 30, "document_id": "old"}
+
+    assert client.get("/analyze/stream", params=params).status_code == 404
+    get.side_effect = MemoryLayerError("down")
+    assert client.get("/analyze/stream", params=params).status_code == 503
+    streamer.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
