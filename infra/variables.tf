@@ -69,9 +69,12 @@ variable "embedding_model" {
     sku      = optional(string, "GlobalStandard")
     capacity = optional(number, 50)
   })
+  # The ATLAS server embeds its whole corpus in one request, about 42,000 tokens
+  # per research pass. Capacity is only a limit: billing is per token.
   default = {
-    name    = "text-embedding-3-small"
-    version = "1"
+    name     = "text-embedding-3-small"
+    version  = "1"
+    capacity = 350
   }
 }
 
