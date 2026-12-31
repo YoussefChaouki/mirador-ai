@@ -114,6 +114,11 @@ run "only_the_database_moves_to_another_region" {
     condition     = azurerm_postgresql_flexible_server.main[0].location == "spaincentral" && azurerm_resource_group.main.location == "westus3"
     error_message = "Only the database must follow database_location."
   }
+
+  assert {
+    condition     = endswith(azurerm_postgresql_flexible_server.main[0].name, "-spaincentral")
+    error_message = "A database in another region needs its own name."
+  }
 }
 
 run "openai_direct_reads_its_key_from_the_vault" {
