@@ -39,6 +39,18 @@ resource "azurerm_container_app_environment" "main" {
   }
 }
 
+# Azure may create an "express" environment, which refuses Key Vault secrets and
+# jobs. The azurerm provider cannot choose the mode yet, so ask for it here.
+resource "azapi_resource_action" "standard_environment" {
+  type        = "Microsoft.App/managedEnvironments@2025-10-02-preview"
+  resource_id = azurerm_container_app_environment.main.id
+  method      = "PATCH"
+
+  body = {
+    properties = { environmentMode = "WorkloadProfiles" }
+  }
+}
+
 resource "azurerm_container_app" "api" {
   count = local.running
 
@@ -117,6 +129,7 @@ resource "azurerm_container_app" "api" {
   }
 
   depends_on = [
+    azapi_resource_action.standard_environment,
     azurerm_cognitive_deployment.embedding,
     azurerm_role_assignment.models,
     azurerm_role_assignment.openai_key,
@@ -192,7 +205,10 @@ resource "azurerm_container_app" "web" {
     }
   }
 
-  depends_on = [azurerm_role_assignment.web_secret]
+  depends_on = [
+    azapi_resource_action.standard_environment,
+    azurerm_role_assignment.web_secret,
+  ]
 }
 
 # Applies the migrations, gives the API its database rights and loads the
@@ -259,6 +275,7 @@ resource "azurerm_container_app_job" "setup" {
   }
 
   depends_on = [
+    azapi_resource_action.standard_environment,
     azurerm_postgresql_flexible_server_active_directory_administrator.setup,
     azurerm_postgresql_flexible_server_configuration.extensions,
     azurerm_postgresql_flexible_server_database.main,

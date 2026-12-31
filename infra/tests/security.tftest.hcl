@@ -84,6 +84,11 @@ run "locked_down_by_default" {
   }
 
   assert {
+    condition     = azapi_resource_action.standard_environment.body.properties.environmentMode == "WorkloadProfiles"
+    error_message = "An express environment refuses Key Vault secrets and jobs."
+  }
+
+  assert {
     condition     = length(azurerm_consumption_budget_subscription.main.notification) == 3
     error_message = "The three budget alerts must exist."
   }
