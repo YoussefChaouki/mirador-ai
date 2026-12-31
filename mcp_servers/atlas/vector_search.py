@@ -57,6 +57,7 @@ class ATLASVectorSearch:
         self._embed_fn: EmbedFn = embed_fn or default_openai_embed
         self._matrix: np.ndarray | None = None  # shape (N, D), L2-normalised
         self._build_lock = asyncio.Lock()
+        self._build_error: Exception | None = None
         self._techniques_by_id: dict[str, ATLASTechnique] = {
             t.technique_id: t for t in self._techniques
         }
@@ -84,13 +85,21 @@ class ATLASVectorSearch:
         """Compute embeddings for every technique, once.
 
         The Researcher fans out several searches at the same time; the lock
-        stops each of them from embedding the whole corpus on first use.
+        stops each of them from embedding the whole corpus on first use. A
+        failure is final for this process, which lives for one research pass:
+        the client already retried, and each search would wait minutes again.
         """
         async with self._build_lock:
             if self._matrix is not None or not self._techniques:
                 return
+            if self._build_error is not None:
+                raise self._build_error
             texts = [_technique_text(t) for t in self._techniques]
-            raw = await self._embed_fn(texts)
+            try:
+                raw = await self._embed_fn(texts)
+            except Exception as exc:
+                self._build_error = exc
+                raise
             matrix = np.asarray(raw, dtype=np.float32)
             if matrix.ndim != 2 or matrix.shape[0] != len(self._techniques):
                 raise ValueError(
