@@ -1,13 +1,16 @@
 """Reader agent — checks each threat against the document describing the system.
 
 For each :class:`ThreatSurface`, code searches the document with the text of the
-threat and the model concludes. The model can be allowed to search again, with
-its own questions, but the measurements showed no gain (ADR-0013). Code then
-decides what the conclusion is worth:
+threat. The threat was written without the document, so the model first corrects
+what the document contradicts, then it concludes on the severity. It can be
+allowed to search again, with its own questions, but the measurements showed no
+gain (ADR-0013). Code then decides what the conclusion is worth:
 
 * a quote counts only when its exact words are in the passage it names;
 * the severity moves only when a checked quote supports that direction;
 * it moves by one level at most, whatever the document claims;
+* it cannot go up when a checked quote contradicts the threat and limits it;
+* a corrected threat needs a checked quote too, and the report keeps the old text;
 * without any checked quote, the threat is reported as not documented.
 
 It then looks in the document for the OWASP categories that no threat covers.
@@ -15,7 +18,8 @@ A weakness becomes a new threat only with a checked quote that shows it.
 
 The Reader is the only agent that sees the document, and searching it is its
 only tool. Text planted in the document can at worst move a severity by one
-level or add a false threat, always next to the quote. It cannot remove one.
+level, reword a threat or add a false one, always next to the quote and, for a
+reworded threat, to its first version. It cannot remove one.
 """
 
 from __future__ import annotations
@@ -71,6 +75,16 @@ class _Turn(BaseModel):
     reasoning: str = ""
     facts: list[_Fact] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
+
+
+class _Correction(BaseModel):
+    """Answer of the model about the statements that the document contradicts."""
+
+    contradicted: bool
+    facts: list[_Fact] = Field(default_factory=list)
+    name: str = ""
+    description: str = ""
+    attack_vectors: list[str] = Field(default_factory=list)
 
 
 class _Weakness(BaseModel):
@@ -216,6 +230,8 @@ class ReaderAgent(AgentBase):
         # queries of the model, which look for the rule and miss its exceptions.
         searches = [f"{surface.name}. {surface.description}"]
         await self._search(document.id, searches[0], passages, _FIRST_PASSAGES)
+        original = surface
+        surface, contradictions = await self._correct(surface, passages, state)
         rounds, corrections = 1, 0
         remark = ""
 
@@ -268,7 +284,37 @@ class ReaderAgent(AgentBase):
             )
             missing = [m.strip() for m in turn.missing if m.strip()]
             missing = await self._still_missing(missing, passages, document.id, state)
-            return _apply(surface, turn, quotes, missing, searches)
+            return _apply(original, surface, turn, quotes, contradictions, missing, searches)
+
+    async def _correct(
+        self, surface: ThreatSurface, passages: dict[str, DocumentPassage], state: AgentState
+    ) -> tuple[ThreatSurface, list[DocumentQuote]]:
+        """Rewrite what the document contradicts, and return the quotes that prove it.
+
+        Asked together with the severity, the model repeated the wrong statement of
+        the threat ("no rate limit") next to the quote that gives the limit.
+        """
+        if not passages:
+            return surface, []
+        text = await self._ask(_build_correction_prompt(surface, passages), state, "correct_threat")
+        try:
+            answer = _Correction.model_validate(extract_json_object(text))
+        except ValueError:
+            self._logger.warning("threat_correction_unreadable", threat=surface.name)
+            return surface, []
+        quotes, _ = _checked_quotes(answer.facts, passages)
+        name, description = answer.name.strip(), answer.description.strip()
+        if not (answer.contradicted and quotes and name and len(description) >= 30):
+            return surface, []
+        self._logger.info("threat_corrected", before=surface.name, after=name)
+        return surface.model_copy(
+            update={
+                "name": name,
+                "description": description,
+                "attack_vectors": answer.attack_vectors or surface.attack_vectors,
+                "severity_reasoning": None,  # it argued from the wrong statement
+            }
+        ), quotes
 
     async def _still_missing(
         self,
@@ -405,18 +451,30 @@ def _checked_quotes(
 
 
 def _apply(
+    original: ThreatSurface,
     surface: ThreatSurface,
     turn: _Turn,
     quotes: list[DocumentQuote],
+    contradictions: list[DocumentQuote],
     missing: list[str],
     searches: list[str],
 ) -> ThreatSurface:
     """Attach the check and move the severity when the quotes allow it."""
     before = surface.severity
+    # The first reading of a quote is the one that corrected the threat.
+    known = {q.quote for q in contradictions}
+    quotes = [*contradictions, *(q for q in quotes if q.quote not in known)]
     after = _allowed_severity(before, turn.severity or before, quotes)
+    if SEVERITY_ORDER.index(after) > SEVERITY_ORDER.index(before) and any(
+        q.effect is DocumentEffect.LOWERS for q in contradictions
+    ):
+        after = before
     check = DocumentCheck(
         status=(DocumentCheckStatus.DOCUMENTED if quotes else DocumentCheckStatus.NOT_DOCUMENTED),
         previous_severity=before,
+        previous_text=(
+            f"{original.name}. {original.description}" if surface is not original else None
+        ),
         # The model argues for the severity it asked for. When the code granted
         # another one, that text would contradict the report.
         reasoning=turn.reasoning.strip() or None if quotes and after == turn.severity else None,
@@ -457,6 +515,20 @@ def _render(passages: dict[str, DocumentPassage]) -> str:
     return "\n".join(
         f"<passage-{mark} id={label}>\n{p.content}\n</passage-{mark}>"
         for label, p in passages.items()
+    )
+
+
+def _build_correction_prompt(surface: ThreatSurface, passages: dict[str, DocumentPassage]) -> str:
+    attack_paths = "\n".join(f"- {v}" for v in surface.attack_vectors)
+    return "\n\n".join(
+        (
+            "A threat was written about a system before anyone read the document that "
+            "describes it. Find what the document contradicts.",
+            f"Threat: {surface.name}\n{surface.description}\nAttack paths:\n{attack_paths}",
+            f"Passages of the document:\n{_render(passages)}",
+            _DATA_ONLY,
+            _CORRECTION_RULES,
+        )
     )
 
 
@@ -515,7 +587,8 @@ def _build_prompt(
             f"Current severity: {surface.severity.value}. It was set without the document: "
             f"{surface.severity_reasoning or 'no reason given'}",
             SEVERITY_RUBRIC,
-            f"Searches made so far: {searches}",
+            # Useful to search again only: the first one holds the uncorrected threat.
+            "" if must_conclude else f"Searches made so far: {searches}",
             f"Passages found:\n{_render(passages)}" if passages else "",
             _DATA_ONLY,
             _CONCLUDE_ONLY if must_conclude else _SEARCH_OR_CONCLUDE,
@@ -525,6 +598,22 @@ def _build_prompt(
         if part
     )
 
+
+_CORRECTION_RULES = """\
+Compare each statement of the threat with the passages: who can reach the component, \
+whether they must sign in, which limits exist, which rights the component has. Only a \
+passage that says the opposite contradicts a statement. A document that says nothing, or \
+a control that is planned or meant for another component, contradicts nothing.
+Return ONLY one JSON object.
+- {"contradicted": false} when no passage contradicts the threat.
+- Otherwise, the threat as it really is for this system:
+{"contradicted": true, "facts": [{"passage": "P1", "quote": "...", "effect": "raises|lowers"}], \
+"name": "...", "description": "...", "attack_vectors": ["..."]}
+- facts: the passages that contradict it. quote: the exact words of the passage, one \
+sentence at most. effect: "lowers" when the fact makes the attack harder or its damage \
+smaller, "raises" when it does the opposite.
+- name, description, attack_vectors: keep the same threat and what the document does not \
+contradict. Change the wrong statements only, and name who can really carry out the attack."""
 
 _SEARCH_OR_CONCLUDE = """\
 Choose ONE action and return ONLY its JSON object.
@@ -548,7 +637,8 @@ _CONCLUDE_RULES = """\
 - quote: the exact words of the passage, one sentence at most.
 - effect: "lowers" for a control in place that limits THIS threat, "raises" for an \
 exposure or a missing control. A control that is planned, optional or meant for \
-another component lowers nothing. A fact counts only if it changes how likely or how \
+another component lowers nothing. A sign-in, a request limit or a spending cap lowers an \
+attack that needs access or many requests. A fact counts only if it changes how likely or how \
 damaging THIS attack is: a weakness that belongs to another threat is neutral here.
 - severity: follow the rubric with these facts. Keep the current one unless a quote \
 justifies a change.

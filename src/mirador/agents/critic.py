@@ -258,7 +258,8 @@ class CriticAgent(AgentBase):
             )
 
         uncovered = [c for c in applicable if c not in covered]
-        gaps = list(report.gaps)
+        # A bare code says nothing to the reader, and its number changed with the edition.
+        gaps = [g for g in report.gaps if g.strip() not in OWASP_LLM_TOP10]
         for category in uncovered:
             if not any(category in gap for gap in gaps):
                 gaps.append(f"{category} ({OWASP_LLM_TOP10[category].name}) not covered")
@@ -459,7 +460,8 @@ def _eval_prompt(
         '|model_extraction|other>",\n'
         '      "priority": "high"|"medium"|"low",\n'
         '      "search_queries": ["..."],\n'
-        '      "cve_keywords": ["<1 to 3 words expected in a CVE description>"]\n'
+        '      "cve_keywords": ["<1 to 3 words: a product of the target or an '
+        'AI-specific flaw, never a general flaw>"]\n'
         "    }\n"
         "  ]\n"
         "}\n"

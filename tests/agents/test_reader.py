@@ -52,6 +52,7 @@ class _Harness:
         self.store = MagicMock()
         self.store.search = AsyncMock(return_value=[APPROVAL, PUBLIC])
         self.prompts: list[str] = []
+        self.correction = '{"contradicted": false}'
 
     async def run(
         self, *answers: str | Exception, rounds: int = MAX_SEARCH_ROUNDS
@@ -59,6 +60,8 @@ class _Harness:
         queue = list(answers)
 
         async def ainvoke(prompt: str, **_: Any) -> Any:
+            if "Find what the document contradicts" in prompt:
+                return MagicMock(content=self.correction)
             self.prompts.append(prompt)
             answer = queue.pop(0)
             if isinstance(answer, Exception):
@@ -169,6 +172,56 @@ async def test_a_missing_control_raises_the_severity(harness: _Harness) -> None:
     assert surface.severity is Severity.HIGH
     assert surface.document_check is not None
     assert surface.document_check.missing == ["rate limits"]
+
+
+RATE = "Every refund needs the approval of an employee"
+
+
+def _correction(quote: str = RATE, effect: str = "lowers") -> str:
+    return json.dumps(
+        {
+            "contradicted": True,
+            "facts": [{"passage": "P1", "quote": quote, "effect": effect}],
+            "name": "Refund fraud by an employee",
+            "description": "An employee who approves refunds could be deceived by the chatbot.",
+            "attack_vectors": ["Deceive the employee"],
+        }
+    )
+
+
+async def test_what_the_document_contradicts_is_rewritten(harness: _Harness) -> None:
+    before = harness.surface
+    harness.correction = _correction()
+
+    surface = await harness.run(_conclude("critical"))
+
+    assert surface.name == "Refund fraud by an employee"
+    assert surface.attack_vectors == ["Deceive the employee"]
+    assert surface.name in harness.prompts[0]
+    assert before.description not in harness.prompts[0]
+    check = surface.document_check
+    assert check is not None
+    assert check.previous_text == f"{before.name}. {before.description}"
+    assert [q.quote for q in check.quotes] == [f"{RATE}."]
+
+
+async def test_a_contradicted_threat_cannot_become_more_severe(harness: _Harness) -> None:
+    harness.surface = harness.surface.model_copy(update={"severity": Severity.MEDIUM})
+    raises = ("P2", "open to anonymous visitors", "raises")
+    harness.correction = _correction()
+    assert (await harness.run(_conclude("high", raises))).severity is Severity.MEDIUM
+
+    harness.correction = _correction(effect="raises")
+    assert (await harness.run(_conclude("high", raises))).severity is Severity.HIGH
+
+
+@pytest.mark.parametrize("answer", [_correction("No one can use it"), "not json"])
+async def test_a_correction_needs_a_checked_quote(harness: _Harness, answer: str) -> None:
+    harness.correction = answer
+    surface = await harness.run(_conclude("critical"))
+    assert surface.name == harness.surface.name
+    assert surface.document_check is not None
+    assert surface.document_check.previous_text is None
 
 
 async def test_one_unreadable_answer_is_forgiven(harness: _Harness) -> None:

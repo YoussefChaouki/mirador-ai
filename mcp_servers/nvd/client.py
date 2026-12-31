@@ -151,13 +151,18 @@ class NVDClient:
                 )
         params: dict[str, str] = {
             "keywordSearch": keyword,
-            # NVD lists the oldest first and cannot sort: take them all, in one
-            # call, because calls are what it limits.
+            # NVD lists the oldest first and cannot sort: take as many as one
+            # call allows, because calls are what it limits.
             "resultsPerPage": str(MAX_PAGE_SIZE),
         }
         if normalized_severity is not None:
             params["cvssV3Severity"] = normalized_severity
-        cves = _parse_cves(await self._request(params))
+        data = await self._request(params)
+        total = data.get("totalResults")
+        if isinstance(total, int) and total > MAX_PAGE_SIZE:
+            # The first page of a common keyword stops years ago: take the last one.
+            data = await self._request({**params, "startIndex": str(total - MAX_PAGE_SIZE)})
+        cves = _parse_cves(data)
         return sorted(cves, key=lambda c: c.published_date, reverse=True)[:max_results]
 
     async def get_by_id(self, cve_id: str) -> CVEEntry:
