@@ -81,6 +81,12 @@ variable "database_sku" {
   default     = "B_Standard_B1ms"
 }
 
+variable "database_location" {
+  description = "Region of the database when the main one has no capacity left; empty to keep both together. A distant database slows each query down."
+  type        = string
+  default     = ""
+}
+
 variable "running" {
   description = "Creates the database and the containers, which are what costs money. Setting it back to false deletes them, stored reports included."
   type        = bool

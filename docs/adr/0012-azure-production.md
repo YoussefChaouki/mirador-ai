@@ -1,6 +1,6 @@
 # ADR-0012 — Mise en production sur Azure
 
-**Date :** 2026-12-25 | **Statut :** Accepted, pas encore appliqué sur un abonnement
+**Date :** 2026-12-25 | **Statut :** Accepted, socle créé le 2026-12-30
 
 ## Contexte
 
@@ -40,6 +40,9 @@ vide le désactive.
   c'est là que le quota de modèles a été vérifié.
 - **Petite base, `B1ms`.** Elle a 2 Gio de mémoire, ce qui suffit pour 245 motifs, et c'est la
   taille couverte par l'offre gratuite d'Azure pour les nouveaux clients.
+- **Capacité non garantie.** Le 31 décembre 2026, West US 3 a refusé `B1ms` (`SkuNotAvailable`), puis
+  `B2ats_v2` (`CapacityNotAvailable`). `database_location` permet de placer la base seule dans une
+  autre région autorisée, au prix de requêtes plus lentes.
 - **Données hors d'Europe.** La région est aux États-Unis, et le type « Global Standard » peut
   traiter une requête dans une autre région.
 - **Qualité non mesurée sur ce modèle.** L'évaluation publiée porte sur `gpt-6-luna`, refusé sur

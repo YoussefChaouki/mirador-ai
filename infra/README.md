@@ -31,6 +31,9 @@ subscription.
    az postgres flexible-server list-skus --location westus3 --output table
    az cognitiveservices usage list --location westus3 --output table
    ```
+   A listed size can still be refused at creation (`SkuNotAvailable`,
+   `CapacityNotAvailable`). `database_location` then places the database alone in
+   another allowed region.
 4. **Describe the deployment**: `cp terraform.tfvars.example terraform.tfvars` and fill it in.
 5. **Create the foundation.** With `running = false`, the default, nothing is billed
    by the hour: identities, vault, models, budget alerts and an empty container environment.

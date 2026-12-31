@@ -103,6 +103,19 @@ run "model_and_region_are_parameters" {
   }
 }
 
+run "only_the_database_moves_to_another_region" {
+  command = plan
+
+  variables {
+    database_location = "spaincentral"
+  }
+
+  assert {
+    condition     = azurerm_postgresql_flexible_server.main[0].location == "spaincentral" && azurerm_resource_group.main.location == "westus3"
+    error_message = "Only the database must follow database_location."
+  }
+}
+
 run "openai_direct_reads_its_key_from_the_vault" {
   command = plan
 

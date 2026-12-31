@@ -172,8 +172,7 @@ Docker image, boots the four MCP servers inside it and checks `/health`.
 
 [`infra/`](infra/README.md) describes the Azure deployment in Terraform: Container
 Apps, managed PostgreSQL, Microsoft Foundry models and GitHub sign-in, with
-managed identities instead of API keys. It is validated in CI and has not been
-applied to a subscription yet.
+managed identities instead of API keys.
 
 ## Project structure
 
