@@ -53,12 +53,17 @@ class _Harness:
         self.store.search = AsyncMock(return_value=[APPROVAL, PUBLIC])
         self.prompts: list[str] = []
 
-    async def run(self, *answers: str, rounds: int = MAX_SEARCH_ROUNDS) -> ThreatSurface:
+    async def run(
+        self, *answers: str | Exception, rounds: int = MAX_SEARCH_ROUNDS
+    ) -> ThreatSurface:
         queue = list(answers)
 
         async def ainvoke(prompt: str, **_: Any) -> Any:
             self.prompts.append(prompt)
-            return MagicMock(content=queue.pop(0))
+            answer = queue.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return MagicMock(content=answer)
 
         llm = MagicMock(ainvoke=ainvoke)
         agent = ReaderAgent(self.store, AsyncMock(return_value=[0.0]), llm, rounds)
@@ -169,6 +174,21 @@ async def test_a_missing_control_raises_the_severity(harness: _Harness) -> None:
 async def test_one_unreadable_answer_is_forgiven(harness: _Harness) -> None:
     surface = await harness.run("Sure! Here you go", _conclude("high", LOWERS))
     assert surface.severity is Severity.HIGH
+
+
+class _RefusedError(Exception):
+    status_code = 400
+
+
+async def test_one_unexplained_refusal_is_retried(harness: _Harness) -> None:
+    surface = await harness.run(_RefusedError(), _conclude("high", LOWERS))
+    assert surface.severity is Severity.HIGH
+
+
+async def test_a_second_refusal_is_reported(harness: _Harness) -> None:
+    surface = await harness.run(_RefusedError(), _RefusedError())
+    assert surface.document_check is not None
+    assert surface.document_check.status is DocumentCheckStatus.FAILED
 
 
 async def test_a_failure_keeps_the_threat_and_says_so(harness: _Harness) -> None:

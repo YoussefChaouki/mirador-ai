@@ -458,7 +458,8 @@ def _eval_prompt(
         '      "focus_area": "<one of injection|data_leakage|supply_chain|dos'
         '|model_extraction|other>",\n'
         '      "priority": "high"|"medium"|"low",\n'
-        '      "search_queries": ["..."]\n'
+        '      "search_queries": ["..."],\n'
+        '      "cve_keywords": ["<1 to 3 words expected in a CVE description>"]\n'
         "    }\n"
         "  ]\n"
         "}\n"

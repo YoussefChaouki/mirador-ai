@@ -66,6 +66,10 @@ class ResearchTask(BaseModel):
     focus_area: FocusArea
     priority: Priority
     search_queries: list[str] = Field(default_factory=list)
+    cve_keywords: list[str] = Field(
+        default_factory=list,
+        description="Short searches for NVD, which wants every word in the CVE description.",
+    )
 
 
 class FindingResult(BaseModel):

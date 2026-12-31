@@ -148,13 +148,16 @@ class PlannerAgent(AgentBase):
             f"Each task must use a focus_area from this taxonomy: {focus_areas}.\n"
             f"Each task must declare a priority: {priorities}.\n"
             "Each task must include 1-3 search_queries an MCP-backed agent "
-            "will issue against arXiv, NVD, and MITRE ATLAS.\n\n"
+            "will issue against arXiv and MITRE ATLAS.\n"
+            "Each task must include 1-2 cve_keywords for NVD, of 1 to 3 words each. "
+            "NVD only returns a CVE whose description holds every word: name a "
+            "product of the target, a library or a type of flaw.\n\n"
             "Return ONLY a JSON array of objects with keys: description, "
-            "focus_area, priority, search_queries. Do not wrap in markdown.\n"
+            "focus_area, priority, search_queries, cve_keywords. Do not wrap in markdown.\n"
             'Example item: {"description": "Investigate prompt-injection '
             'attacks against the RAG retrieval layer.", "focus_area": '
             '"injection", "priority": "high", "search_queries": '
-            '["prompt injection RAG"]}'
+            '["prompt injection RAG"], "cve_keywords": ["LangChain", "prompt injection"]}'
         )
 
 

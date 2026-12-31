@@ -143,11 +143,18 @@ async def test_search_cves_returns_valid_json_list(fast_client: NVDClient) -> No
     parsed = json.loads(raw)
     assert isinstance(parsed, list)
     cves = [CVEEntry.model_validate(item) for item in parsed]
-    assert len(cves) == 2
-    assert cves[0].cve_id == "CVE-2024-12345"
-    assert cves[0].severity == "CRITICAL"
-    assert cves[0].cvss_score == 9.8
-    assert "cpe:2.3:a:foo:foo:1.0" in cves[0].affected_products[0]
+    assert [c.cve_id for c in cves] == ["CVE-2024-67890", "CVE-2024-12345"]
+    assert cves[1].severity == "CRITICAL"
+    assert cves[1].cvss_score == 9.8
+    assert "cpe:2.3:a:foo:foo:1.0" in cves[1].affected_products[0]
+
+
+async def test_search_cves_keeps_the_most_recent(fast_client: NVDClient) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NVD_BASE_URL).mock(return_value=httpx.Response(200, json=SEARCH_RESPONSE))
+        raw = await search_cves(keyword="buffer overflow", max_results=1)
+
+    assert [c["cve_id"] for c in json.loads(raw)] == ["CVE-2024-67890"]
 
 
 async def test_search_cves_with_severity_filter_passes_param(

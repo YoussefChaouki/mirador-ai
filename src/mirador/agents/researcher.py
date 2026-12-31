@@ -39,6 +39,7 @@ _CONTEXT_EMBED_CHARS = 600
 # Schema allows 1-3 search_queries per task; cap defensively so a rogue
 # plan can't multiply MCP fan-out unboundedly.
 _MAX_QUERIES_PER_TASK = 3
+_MAX_CVE_WORDS = 3
 
 # Findings rated in one LLM call. One call per finding took 15 of the 16 minutes
 # of the first live run on Azure.
@@ -169,7 +170,7 @@ class ResearcherAgent(AgentBase):
             self._call_one(client, task, source_type, query)
             for task in tasks
             for source_type in _MCP_TOOLS
-            for query in _queries_for(task)
+            for query in _queries_for(task, source_type)
         ]
         batches = await asyncio.gather(*coros)
         return [finding for batch in batches for finding in batch]
@@ -476,13 +477,20 @@ def _merge_into_plan(
     return plan
 
 
-def _queries_for(task: ResearchTask) -> list[str]:
+def _queries_for(task: ResearchTask, source_type: SourceType) -> list[str]:
     """Every search query the Planner attached to ``task`` (capped).
 
     The plan schema allows 1-3 queries per task; previously only the
     first was ever issued, silently discarding the rest of the planned
     coverage. Falls back to the task description when no queries exist.
+
+    NVD only returns a CVE whose description holds every word, so it gets the
+    short ``cve_keywords`` when there are some.
     """
+    if source_type == SourceType.NVD:
+        keywords = [" ".join(k.split()[:_MAX_CVE_WORDS]) for k in task.cve_keywords if k.strip()]
+        if keywords:
+            return list(dict.fromkeys(keywords))[:_MAX_QUERIES_PER_TASK]
     queries = [q for q in task.search_queries if q.strip()]
     if not queries:
         return [task.description]

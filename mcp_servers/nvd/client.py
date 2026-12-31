@@ -41,7 +41,8 @@ MAX_CALLS_WITH_KEY: Final[int] = 50
 # Wait before retrying a refused call when NVD sends no Retry-After. With three
 # attempts this outlasts a window filled by a previous server process.
 RATE_LIMIT_BACKOFF_SECONDS: Final[float] = 16.0
-DEFAULT_TIMEOUT_SECONDS: Final[float] = 30.0
+DEFAULT_TIMEOUT_SECONDS: Final[float] = 60.0  # a popular keyword returns megabytes
+MAX_PAGE_SIZE: Final[int] = 2000
 DEFAULT_MAX_RETRIES: Final[int] = 3
 ALLOWED_SEVERITIES: Final[frozenset[str]] = frozenset({"CRITICAL", "HIGH", "MEDIUM", "LOW"})
 
@@ -135,7 +136,7 @@ class NVDClient:
             keyword: Free-form text searched in CVE descriptions.
             severity: One of ``CRITICAL``, ``HIGH``, ``MEDIUM``, ``LOW``, or
                 ``None`` (case-insensitive).
-            max_results: Page size sent as ``resultsPerPage``.
+            max_results: How many CVEs to return, the most recent first.
 
         Raises:
             NVDAPIError: If ``severity`` is not a valid value.
@@ -150,12 +151,14 @@ class NVDClient:
                 )
         params: dict[str, str] = {
             "keywordSearch": keyword,
-            "resultsPerPage": str(max_results),
+            # NVD lists the oldest first and cannot sort: take them all, in one
+            # call, because calls are what it limits.
+            "resultsPerPage": str(MAX_PAGE_SIZE),
         }
         if normalized_severity is not None:
             params["cvssV3Severity"] = normalized_severity
-        data = await self._request(params)
-        return _parse_cves(data)
+        cves = _parse_cves(await self._request(params))
+        return sorted(cves, key=lambda c: c.published_date, reverse=True)[:max_results]
 
     async def get_by_id(self, cve_id: str) -> CVEEntry:
         """Fetch a single CVE by its identifier.
