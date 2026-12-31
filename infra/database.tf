@@ -1,9 +1,11 @@
 resource "azurerm_postgresql_flexible_server" "main" {
   count = local.running
 
-  name                         = "psql-${local.name}-${local.suffix}"
+  # Azure keeps a name tied to its region for a while, even after a refused
+  # creation: another region needs another name.
+  name                         = join("-", compact(["psql", local.name, local.suffix, var.database_location]))
   resource_group_name          = azurerm_resource_group.main.name
-  location                     = azurerm_resource_group.main.location
+  location                     = coalesce(var.database_location, var.location)
   version                      = "16"
   sku_name                     = var.database_sku
   storage_mb                   = 32768

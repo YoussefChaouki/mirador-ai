@@ -191,9 +191,21 @@ class ReaderAgent(AgentBase):
 
     async def _ask(self, prompt: str, state: AgentState, step: str, **metadata: Any) -> str:
         llm = self._llm or self._get_llm()
-        response = await llm.ainvoke(
-            prompt, config=self._invoke_config(state, step=step, extra_metadata=metadata)
-        )
+        config = self._invoke_config(state, step=step, extra_metadata=metadata)
+        try:
+            response = await llm.ainvoke(prompt, config=config)
+        except Exception as exc:
+            # Azure sometimes answers 400 without a reason. The client does not
+            # retry that code, so ask once more and keep what identifies it.
+            if getattr(exc, "status_code", None) != 400:
+                raise
+            self._logger.warning(
+                "model_refused_request",
+                step=step,
+                code=getattr(exc, "code", None),
+                request_id=getattr(exc, "request_id", None),
+            )
+            response = await llm.ainvoke(prompt, config=config)
         return str(getattr(response, "content", response))
 
     async def _check(

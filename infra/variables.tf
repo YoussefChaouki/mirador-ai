@@ -69,9 +69,12 @@ variable "embedding_model" {
     sku      = optional(string, "GlobalStandard")
     capacity = optional(number, 50)
   })
+  # The ATLAS server embeds its whole corpus in one request, about 42,000 tokens
+  # per research pass. Capacity is only a limit: billing is per token.
   default = {
-    name    = "text-embedding-3-small"
-    version = "1"
+    name     = "text-embedding-3-small"
+    version  = "1"
+    capacity = 350
   }
 }
 
@@ -79,6 +82,12 @@ variable "database_sku" {
   description = "PostgreSQL size, as tier_name. Check what the region offers to the subscription."
   type        = string
   default     = "B_Standard_B1ms"
+}
+
+variable "database_location" {
+  description = "Region of the database when the main one has no capacity left; empty to keep both together. A distant database slows each query down."
+  type        = string
+  default     = ""
 }
 
 variable "running" {

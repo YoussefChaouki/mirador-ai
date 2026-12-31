@@ -152,6 +152,21 @@ async def test_concurrent_searches_embed_the_corpus_once() -> None:
     assert batches.count(len(techniques)) == 1
 
 
+async def test_failed_index_is_not_attempted_again() -> None:
+    calls = 0
+
+    async def refuse(texts: list[str]) -> list[list[float]]:
+        nonlocal calls
+        calls += 1
+        raise RuntimeError("rate limited")
+
+    search = ATLASVectorSearch(parse_atlas_document(_document()), embed_fn=refuse)
+    for _ in range(3):
+        with pytest.raises(RuntimeError, match="rate limited"):
+            await search.search("q")
+    assert calls == 1
+
+
 # --- search_techniques ---------------------------------------------------
 
 

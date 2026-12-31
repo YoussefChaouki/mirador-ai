@@ -585,6 +585,26 @@ async def test_all_search_queries_are_fanned_out() -> None:
     assert issued == {"prompt injection RAG", "indirect injection", "jailbreak retrieval"}
 
 
+async def test_nvd_gets_the_short_keywords() -> None:
+    """NVD wants every word in the description: long queries find nothing."""
+    task = ResearchTask(
+        description="Investigate prompt injection in depth.",
+        focus_area=FocusArea.INJECTION,
+        priority=Priority.HIGH,
+        search_queries=["indirect prompt injection through retrieved documents"],
+        cve_keywords=["LangChain", "remote code execution in agents", " "],
+    )
+    fake = FakeMCPClient(responses=_all_three_responses())
+
+    await ResearcherAgent(mcp_client=fake, scoring_fn=_fixed_score).run(_state(plan=[task]))
+
+    assert {kw["keyword"] for _, _, kw in fake.calls if "keyword" in kw} == {
+        "LangChain",
+        "remote code execution",
+    }
+    assert {kw["query"] for _, _, kw in fake.calls if "query" in kw} == set(task.search_queries)
+
+
 async def test_default_score_parses_prose_wrapped_float(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -84,6 +84,11 @@ run "locked_down_by_default" {
   }
 
   assert {
+    condition     = azapi_resource_action.standard_environment.body.properties.environmentMode == "WorkloadProfiles"
+    error_message = "An express environment refuses Key Vault secrets and jobs."
+  }
+
+  assert {
     condition     = length(azurerm_consumption_budget_subscription.main.notification) == 3
     error_message = "The three budget alerts must exist."
   }
@@ -100,6 +105,24 @@ run "model_and_region_are_parameters" {
   assert {
     condition     = azurerm_resource_group.main.location == "westus3" && azurerm_cognitive_deployment.chat[0].model[0].name == "gpt-5.1"
     error_message = "The region and the model must follow the variables."
+  }
+}
+
+run "only_the_database_moves_to_another_region" {
+  command = plan
+
+  variables {
+    database_location = "spaincentral"
+  }
+
+  assert {
+    condition     = azurerm_postgresql_flexible_server.main[0].location == "spaincentral" && azurerm_resource_group.main.location == "westus3"
+    error_message = "Only the database must follow database_location."
+  }
+
+  assert {
+    condition     = endswith(azurerm_postgresql_flexible_server.main[0].name, "-spaincentral")
+    error_message = "A database in another region needs its own name."
   }
 }
 
