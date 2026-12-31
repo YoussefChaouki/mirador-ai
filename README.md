@@ -6,6 +6,8 @@
 ![LangGraph](https://img.shields.io/badge/orchestration-LangGraph-1c3c3c)
 ![License: MIT](https://img.shields.io/badge/license-MIT-yellow)
 
+![Mirador home page: ten engraved summits named after the OWASP LLM Top 10](docs/images/home.png)
+
 *Formerly Threatlas, originally NEXUS. Not affiliated with ThreatModeler or ThreatModeler Nexus.*
 
 Describe an AI deployment in plain English — Mirador returns a structured
@@ -19,9 +21,9 @@ deterministically-computed threshold.
 
 ## Why multi-agent?
 
-A single "you are a security expert" prompt produces plausible-sounding but
-shallow threat models: no evidence, flat severity, and whatever OWASP
-categories the model happens to remember. Mirador splits the job across five
+A single "you are a security expert" prompt produces a plausible
+threat model, but without a source behind any threat and without a check of
+what it left out. Mirador splits the job across five
 LangGraph nodes sharing one typed `AgentState`, with a bounded feedback loop
 between Critic and Researcher:
 
@@ -116,9 +118,11 @@ defaulting to HIGH.
 - **Observability** — every LLM call carries a Langfuse callback with a
   shared metadata vocabulary (`agent`, `iteration`, `step`, `session_id`);
   structured logs (`structlog`) expose per-pass coverage breakdowns.
+- **Report exports** — each report downloads as a Word file, built from an
+  [editable template](src/mirador/export/template.docx), or prints to PDF.
 - **API + frontend** — FastAPI with SSE streaming (`/analyze/stream`) feeding
-  a Next.js 16 terminal-style UI: live agent pipeline rail, severity
-  spectrum, critic coverage gauge.
+  a Next.js 16 interface: live progress of each agent, threat reports drawn as a
+  horizon, history with filters.
 
 ## Quick start
 
@@ -159,7 +163,7 @@ src/mirador/
 ├── schemas/         Pydantic models — single source of truth
 └── api/             FastAPI app
 mcp_servers/         arxiv/ · nvd/ · atlas/ · code_analysis/   (standalone MCP processes)
-frontend/            Next.js 16 terminal UI
+frontend/            Next.js 16 interface
 tests/eval/          benchmark harness + baseline comparison
 infra/               Azure infrastructure (Terraform)
 docs/adr/            architecture decision records

@@ -69,6 +69,22 @@ export async function getReportSummary(reportId: string) {
   return jsonFetch(`/report/${encodeURIComponent(reportId)}`, undefined, ThreatReportSummary);
 }
 
+/** The complete report, or null for runs made before full reports were kept. */
+export async function getFullReport(reportId: string) {
+  try {
+    return await jsonFetch(`/report/${encodeURIComponent(reportId)}/full`, undefined, ThreatReport);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+/** Address of the Word export, as seen from the browser. */
+export function wordReportUrl(reportId: string): string {
+  const base = process.env.NEXT_PUBLIC_MIRADOR_API_URL ?? "http://localhost:8000";
+  return `${base}/report/${encodeURIComponent(reportId)}/word`;
+}
+
 export async function listReports(params: ListReportsParams = {}) {
   const qs = new URLSearchParams();
   if (params.limit !== undefined) qs.set("limit", String(params.limit));

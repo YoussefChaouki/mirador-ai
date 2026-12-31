@@ -1,20 +1,18 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Mirador // Multi-agent threat-surface analyzer",
+  title: { default: "Mirador", template: "%s | Mirador" },
   description:
-    "Describe an AI architecture in plain language. Five specialized agents research, synthesize, criticize, and ship a structured ThreatReport in under sixty seconds.",
+    "Describe an AI system in plain English. Five agents search MITRE ATLAS, arXiv and NVD, then write a threat report that cites its sources.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = { themeColor: "#ff9440" };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className="flex min-h-screen flex-col">{children}</body>
     </html>
   );
 }

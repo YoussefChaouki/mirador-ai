@@ -287,6 +287,48 @@ def test_get_report_prefers_cache_over_pool(
 
 
 # ---------------------------------------------------------------------------
+# GET /report/{id}/full and /word
+# ---------------------------------------------------------------------------
+
+
+def _pool_with_full_report(raw: str | None) -> MagicMock:
+    pool = MagicMock()
+    conn = AsyncMock()
+    conn.fetchval.return_value = raw
+    pool.acquire.return_value.__aenter__ = AsyncMock(return_value=conn)
+    pool.acquire.return_value.__aexit__ = AsyncMock(return_value=None)
+    return pool
+
+
+def test_full_report_is_read_from_the_database(sample_threat_report: Callable[..., Any]) -> None:
+    report = sample_threat_report()
+    client = _build_client(pg_pool=_pool_with_full_report(report.model_dump_json()))
+
+    body = client.get(f"/report/{report.id}/full").json()
+
+    assert body["threat_surfaces"][0]["name"] == report.threat_surfaces[0].name
+    assert body["threat_surfaces"][0]["evidence"]
+
+
+def test_word_report_is_a_named_download(sample_threat_report: Callable[..., Any]) -> None:
+    report = sample_threat_report()
+    client = _build_client(pg_pool=_pool_with_full_report(report.model_dump_json()))
+
+    response = client.get(f"/report/{report.id}/word")
+
+    assert response.status_code == 200
+    assert response.content.startswith(b"PK")
+    assert 'filename="mirador-report-2026-05-14.docx"' in response.headers["content-disposition"]
+
+
+@pytest.mark.parametrize("path", ["full", "word"])
+def test_full_report_returns_404_when_absent(path: str) -> None:
+    assert _build_client(pg_pool=None).get(f"/report/missing/{path}").status_code == 404
+    pool = _pool_with_full_report(None)
+    assert _build_client(pg_pool=pool).get(f"/report/missing/{path}").status_code == 404
+
+
+# ---------------------------------------------------------------------------
 # GET /reports
 # ---------------------------------------------------------------------------
 

@@ -1,33 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { Pill } from "@/components/ui/pill";
-import { StatusBar, StatusItem, StatusSep } from "@/components/ui/status-bar";
-import { SeverityBadge } from "@/components/ui/badge";
-import { SeverityBar } from "@/components/ui/severity-bar";
-import {
-  listReports,
-  ApiError,
-  type ListReportsParams,
-} from "@/lib/api";
-import { relativeTime } from "@/lib/format";
+import { Summits, SeverityMark } from "@/components/ui/summits";
+import { ApiError, listReports, type ListReportsParams } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { FOCUS_LABEL, formatDate } from "@/lib/format";
 import {
   FocusAreaEnum,
   SeverityEnum,
-  type FocusArea,
-  type Severity,
   type ThreatReportSummary,
 } from "@/lib/schemas";
+import { SEVERITIES } from "@/lib/severity";
 
 export const dynamic = "force-dynamic";
-
-const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
-const FOCUS_AREAS: FocusArea[] = [
-  "injection",
-  "data_leakage",
-  "supply_chain",
-  "dos",
-  "model_extraction",
-  "other",
-];
+export const metadata: Metadata = { title: "Reports" };
 
 const PAGE_SIZE = 50;
 
@@ -71,16 +56,6 @@ async function loadReports(params: ListReportsParams): Promise<LoadResult> {
   }
 }
 
-function formatTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toISOString().replace("T", " ").slice(0, 16) + "Z";
-}
-
-function truncate(text: string, max: number): string {
-  return text.length <= max ? text : text.slice(0, max - 1) + "…";
-}
-
 function buildHref(filters: ListReportsParams, overrides: Partial<ListReportsParams>): string {
   const merged = { ...filters, ...overrides, limit: undefined };
   const qs = new URLSearchParams();
@@ -91,276 +66,157 @@ function buildHref(filters: ListReportsParams, overrides: Partial<ListReportsPar
   return suffix ? `/history?${suffix}` : "/history";
 }
 
-export default async function HistoryPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
+export default async function HistoryPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const filters = parseFilters(await searchParams);
   const { rows, error } = await loadReports(filters);
-  const count = rows?.length ?? 0;
   const offset = filters.offset ?? 0;
-  const hasPrev = offset > 0;
-  const hasNext = count === PAGE_SIZE;
-
-  const statusTone =
-    error === "unavailable" ? "warn" : error === "fetch_failed" ? "live" : "complete";
-  const statusBackend =
-    error === "unavailable"
-      ? "GET /reports — 503"
-      : error === "fetch_failed"
-        ? "GET /reports — fetch failed"
-        : "GET /reports — 200";
+  const filtered = Boolean(filters.severity || filters.focus_area);
 
   return (
     <>
-      <StatusBar>
-        <Pill tone={statusTone}>History</Pill>
-        <StatusSep />
-        <StatusItem label="Source">episodic memory (pgvector)</StatusItem>
-        <StatusSep />
-        <StatusItem label="Backend">{statusBackend}</StatusItem>
-        <span className="ml-auto">
-          <StatusItem label="Items">
-            <span className="tabular">{count}</span>
-          </StatusItem>
-        </span>
-      </StatusBar>
-
-      <header className="mt-ds-7 mb-ds-6 flex items-baseline gap-ds-4 pb-ds-3 border-b border-border">
-        <span className="text-fg-faint text-[11px] tracking-[0.16em] tabular font-medium">
-          02 //
-        </span>
-        <h1 className="text-h2 text-fg m-0">Past runs</h1>
-        <span className="ml-auto text-fg-faint text-[10.5px] uppercase tracking-[0.12em]">
-          episodic · most recent first
-        </span>
+      <header className="bg-sign pb-8 pt-8 sm:pt-12">
+        <div className="shell">
+          <h1 className="text-page">Reports</h1>
+          <div className="mt-6 flex flex-wrap gap-x-14 gap-y-4">
+            <FilterGroup label="Severity">
+              {SEVERITIES.map((severity) => {
+                const active = filters.severity === severity;
+                return (
+                  <FilterLink
+                    key={severity}
+                    active={active}
+                    href={buildHref(filters, { severity: active ? undefined : severity, offset: 0 })}
+                  >
+                    <span className="capitalize">{severity}</span>
+                  </FilterLink>
+                );
+              })}
+            </FilterGroup>
+            <FilterGroup label="Area">
+              {FocusAreaEnum.options.map((area) => {
+                const active = filters.focus_area === area;
+                return (
+                  <FilterLink
+                    key={area}
+                    active={active}
+                    href={buildHref(filters, { focus_area: active ? undefined : area, offset: 0 })}
+                  >
+                    {FOCUS_LABEL[area]}
+                  </FilterLink>
+                );
+              })}
+            </FilterGroup>
+          </div>
+        </div>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-ds-5">
-        <section className="border border-border bg-bg-card">
-          <header className="px-ds-5 py-ds-3 border-b border-border text-[11px] uppercase tracking-[0.1em] text-fg-muted">
-            tail -f /var/log/mirador/runs.log
-          </header>
-
-          {error === "unavailable" ? (
-            <EmptyState
-              title="Backend unavailable"
-              body="The /reports endpoint reported the episodic memory pool is not reachable. Check the API logs or `docker compose ps postgres`."
-            />
-          ) : error === "fetch_failed" ? (
-            <EmptyState
-              title="Could not load history"
-              body="The frontend failed to talk to the API. Make sure `make dev` is running on :8000."
-            />
-          ) : !rows || rows.length === 0 ? (
-            <EmptyState
-              title="No runs to display yet"
-              body={
-                filters.severity || filters.focus_area
-                  ? "No runs match the active filters. Clear them to see all past runs."
-                  : "Past ThreatReportSummary entries persisted by the Writer will appear here once you run an analysis."
-              }
-            />
+      <div className="shell pt-8">
+        {error ? (
+          <Empty title={error === "unavailable" ? "The report database is unavailable" : "The reports could not be loaded"}>
+            {error === "unavailable"
+              ? "The API is running but cannot reach PostgreSQL. Try again in a moment."
+              : "The API did not answer. Check that it is running, then reload the page."}
+          </Empty>
+        ) : !rows || rows.length === 0 ? (
+          filtered ? (
+            <Empty title="No report matches these filters">
+              <Link className="link font-semibold" href="/history">Show all reports</Link>
+            </Empty>
           ) : (
-            <table className="w-full border-collapse text-[12.5px]">
-              <thead>
-                <tr className="text-fg-faint text-[10.5px] uppercase tracking-[0.12em]">
-                  <th className="text-left px-ds-5 py-ds-3 border-b border-border font-medium">
-                    Created
-                  </th>
-                  <th className="text-left px-ds-5 py-ds-3 border-b border-border font-medium">
-                    Target
-                  </th>
-                  <th className="text-right px-ds-5 py-ds-3 border-b border-border font-medium tabular">
-                    Surfaces
-                  </th>
-                  <th className="text-left px-ds-5 py-ds-3 border-b border-border font-medium">
-                    Severity
-                  </th>
-                  <th className="text-right px-ds-5 py-ds-3 border-b border-border font-medium">
-                    Score
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    className="group border-b border-border last:border-b-0 hover:bg-bg-elev transition-colors"
-                  >
-                    <td
-                      className="px-ds-5 py-ds-3 tabular text-fg-muted whitespace-nowrap border-l-2 border-transparent group-hover:border-accent transition-colors"
-                      title={formatTimestamp(row.created_at)}
-                    >
-                      {relativeTime(row.created_at)}
-                    </td>
-                    <td className="px-ds-5 py-ds-3">
-                      <Link
-                        href={`/reports/${encodeURIComponent(row.id)}` as never}
-                        className="text-fg group-hover:text-accent transition-colors"
-                      >
-                        {truncate(row.target_description, 80)}
-                      </Link>
-                    </td>
-                    <td className="px-ds-5 py-ds-3 text-right tabular text-fg-muted">
-                      {row.surface_count}
-                    </td>
-                    <td className="px-ds-5 py-ds-3">
-                      <SeverityBar breakdown={row.severity_breakdown} size="mini" />
-                    </td>
-                    <td className="px-ds-5 py-ds-3 text-right tabular whitespace-nowrap">
-                      {typeof row.overall_critic_score === "number" ? (
-                        <span
-                          className={
-                            row.overall_critic_score >= 0.6
-                              ? "text-agent-writer"
-                              : "text-sev-high"
-                          }
-                        >
-                          {row.overall_critic_score.toFixed(2)}
-                        </span>
-                      ) : (
-                        <span className="text-fg-faint">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          {(hasPrev || hasNext) && rows && rows.length > 0 && (
-            <footer className="flex items-center justify-between px-ds-5 py-ds-3 border-t border-border text-[11px] uppercase tracking-[0.1em] text-fg-muted">
-              <span>
-                offset <span className="tabular text-fg">{offset}</span> · page size{" "}
-                <span className="tabular text-fg">{PAGE_SIZE}</span>
-              </span>
-              <div className="flex gap-ds-3">
-                {hasPrev ? (
-                  <Link
-                    href={
-                      buildHref(filters, { offset: Math.max(0, offset - PAGE_SIZE) }) as never
-                    }
-                    className="text-accent hover:underline"
-                  >
-                    ◀ Prev
-                  </Link>
-                ) : (
-                  <span className="text-fg-faint">◀ Prev</span>
-                )}
-                {hasNext ? (
-                  <Link
-                    href={buildHref(filters, { offset: offset + PAGE_SIZE }) as never}
-                    className="text-accent hover:underline"
-                  >
-                    Next ▶
-                  </Link>
-                ) : (
-                  <span className="text-fg-faint">Next ▶</span>
-                )}
-              </div>
-            </footer>
-          )}
-        </section>
-
-        <aside className="border border-border bg-bg-card h-fit">
-          <header className="px-ds-4 py-ds-3 border-b border-border text-[11px] uppercase tracking-[0.1em] text-fg-muted">
-            Filters
-          </header>
-          <div className="px-ds-4 py-ds-4">
-            <div className="text-[10.5px] uppercase tracking-[0.1em] text-fg-faint mb-ds-3">
-              Severity
-            </div>
-            <div className="flex flex-wrap gap-ds-2">
-              {SEVERITIES.map((sev) => {
-                const active = filters.severity === sev;
-                return (
-                  <Link
-                    key={sev}
-                    href={
-                      buildHref(filters, {
-                        severity: active ? undefined : sev,
-                        offset: 0,
-                      }) as never
-                    }
-                    aria-pressed={active}
-                    className={
-                      active
-                        ? "ring-1 ring-accent ring-offset-1 ring-offset-bg-card rounded-sm"
-                        : "opacity-80 hover:opacity-100"
-                    }
-                  >
-                    <SeverityBadge severity={sev} />
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-          <div className="px-ds-4 py-ds-4 border-t border-border">
-            <div className="text-[10.5px] uppercase tracking-[0.1em] text-fg-faint mb-ds-3">
-              Focus area
-            </div>
-            <ul className="space-y-[6px] text-[12px]">
-              {FOCUS_AREAS.map((fa) => {
-                const active = filters.focus_area === fa;
-                return (
-                  <li key={fa}>
-                    <Link
-                      href={
-                        buildHref(filters, {
-                          focus_area: active ? undefined : fa,
-                          offset: 0,
-                        }) as never
-                      }
-                      className={
-                        active
-                          ? "text-accent"
-                          : "text-fg-muted hover:text-fg transition-colors"
-                      }
-                    >
-                      {active ? "▸ " : ""}
-                      {fa.replace("_", " ")}
-                    </Link>
-                  </li>
-                );
-              })}
+            <Empty title="No report yet">
+              <Link className="link font-semibold" href="/analyze">Analyze a first system</Link>
+            </Empty>
+          )
+        ) : (
+          <>
+            <p className="flex flex-wrap gap-x-5 gap-y-1 pb-4 text-[15px] text-ink-soft">
+              One summit per threat:
+              {SEVERITIES.map((severity) => (
+                <span key={severity} className="inline-flex items-baseline gap-1.5">
+                  <SeverityMark severity={severity} />
+                  {severity}
+                </span>
+              ))}
+            </p>
+            <ul>
+              {rows.map((row) => (
+                <ReportRow key={row.id} row={row} />
+              ))}
             </ul>
-          </div>
-          {(filters.severity || filters.focus_area) && (
-            <div className="px-ds-4 py-ds-3 border-t border-border">
-              <Link
-                href="/history"
-                className="text-[11px] uppercase tracking-[0.12em] text-fg-muted hover:text-accent transition-colors"
-              >
-                ✕ Clear filters
+          </>
+        )}
+
+        {rows && (offset > 0 || rows.length === PAGE_SIZE) && (
+          <nav aria-label="Pages" className="flex justify-between border-t border-rule pt-5 font-semibold">
+            {offset > 0 ? (
+              <Link className="link" href={buildHref(filters, { offset: Math.max(0, offset - PAGE_SIZE) }) as never}>
+                Newer reports
               </Link>
-            </div>
-          )}
-        </aside>
+            ) : (
+              <span />
+            )}
+            {rows.length === PAGE_SIZE && (
+              <Link className="link" href={buildHref(filters, { offset: offset + PAGE_SIZE }) as never}>
+                Older reports
+              </Link>
+            )}
+          </nav>
+        )}
       </div>
     </>
   );
 }
 
-function EmptyState({ title, body }: { title: string; body: string }) {
+function ReportRow({ row }: { row: ThreatReportSummary }) {
+  const score = row.overall_critic_score;
   return (
-    <div className="px-ds-6 py-ds-9 text-center">
-      <div className="text-fg-faint text-[10.5px] uppercase tracking-[0.14em] mb-ds-3">
-        ─ empty state
-      </div>
-      <h2 className="text-h3 text-fg m-0">{title}</h2>
-      <p className="text-fg-muted text-[13px] leading-[1.7] mt-ds-3 max-w-[460px] mx-auto">
-        {body}
-      </p>
-      <div className="mt-ds-5 inline-flex gap-ds-3">
-        <Link
-          href="/"
-          className="px-[18px] py-[11px] border border-accent bg-accent/[0.06] text-accent text-[12px] uppercase tracking-[0.14em] font-semibold hover:bg-accent hover:text-bg transition-colors duration-100"
-        >
-          ▶ Start a new analysis
-        </Link>
-      </div>
+    <li className="border-t border-rule">
+      <Link
+        href={`/reports/${encodeURIComponent(row.id)}`}
+        className="group grid gap-x-8 gap-y-3 py-5 md:grid-cols-[1fr_130px_190px] md:items-center"
+      >
+        <span className="line-clamp-2 max-w-[70ch] text-lg font-semibold leading-snug decoration-2 underline-offset-4 group-hover:underline">
+          {row.target_description}
+        </span>
+        <Summits breakdown={row.severity_breakdown} />
+        <span className="text-[15px] leading-snug text-ink-soft">
+          {formatDate(row.created_at)}
+          {typeof score === "number" && <span className="block">{Math.round(score * 100)}% OWASP coverage</span>}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function FilterGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={`Filter by ${label.toLowerCase()}`}>
+      <p className="text-[15px]">{label}</p>
+      <div className="flex flex-wrap gap-x-5">{children}</div>
+    </div>
+  );
+}
+
+function FilterLink({ active, href, children }: { active: boolean; href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href as never}
+      aria-current={active ? "true" : undefined}
+      className={cn(
+        "py-2 font-semibold underline-offset-[6px] decoration-[3px] hover:underline",
+        active && "-mx-2 bg-ink px-2 text-sign",
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function Empty({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="py-10">
+      <h2 className="text-section">{title}</h2>
+      <p className="mt-2">{children}</p>
     </div>
   );
 }

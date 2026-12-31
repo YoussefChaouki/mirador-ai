@@ -166,6 +166,7 @@ class ThreatReportSummary(BaseModel):
     """Version condensée pour la mémoire épisodique (pgvector).
     
     JAMAIS stocker ThreatReport complet en mémoire épisodique — toujours ThreatReportSummary.
+    Le rapport complet va dans la table threat_reports (ReportStore), que les agents ne lisent pas.
     """
     id: str
     session_id: str

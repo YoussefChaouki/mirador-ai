@@ -3,7 +3,7 @@
 export const dynamic = "force-dynamic";
 
 const ROUTES: Record<string, RegExp> = {
-  GET: /^(analyze\/stream|report\/[\w-]+|reports|health)$/,
+  GET: /^(analyze\/stream|report\/[\w-]+(\/full|\/word)?|reports|health)$/,
   POST: /^analyze$/,
 };
 
@@ -25,9 +25,11 @@ async function proxy(
     cache: "no-store",
   });
 
+  const disposition = upstream.headers.get("Content-Disposition");
   return new Response(upstream.body, {
     status: upstream.status,
     headers: {
+      ...(disposition && { "Content-Disposition": disposition }),
       "Content-Type": upstream.headers.get("Content-Type") ?? "application/json",
       "Cache-Control": "no-cache",
       "X-Accel-Buffering": "no",

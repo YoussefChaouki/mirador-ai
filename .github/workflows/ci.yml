@@ -165,5 +165,5 @@ jobs:
             docker compose run --rm -e DB_APP_ROLE=id-app app python scripts/migrate.py
           done
           as_app() { docker compose exec -T postgres psql -U mirador -v ON_ERROR_STOP=1 -c "SET ROLE \"id-app\"; $1"; }
-          as_app "SELECT count(*) FROM threat_patterns; SELECT count(*) FROM threat_report_summaries"
+          as_app "SELECT count(*) FROM threat_patterns; SELECT count(*) FROM threat_report_summaries; SELECT count(*) FROM threat_reports"
           if as_app "DELETE FROM threat_report_summaries"; then exit 1; fi

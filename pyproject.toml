@@ -27,6 +27,7 @@ dependencies = [
     # Runtime deps of mcp_servers/, which run via sys.executable in this env.
     "numpy>=1.26",
     "pyyaml>=6.0",
+    "python-docx>=1.2",
 ]
 
 [project.optional-dependencies]
@@ -44,6 +45,9 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+mirador = ["export/template.docx"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

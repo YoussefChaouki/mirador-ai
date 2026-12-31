@@ -8,6 +8,9 @@ Endpoints
   as the pipeline progresses. Designed for the Next.js frontend.
 * ``GET /report/{report_id}`` — fetch a previously persisted
   :class:`ThreatReportSummary` from episodic memory.
+* ``GET /report/{report_id}/full`` — the complete :class:`ThreatReport`,
+  with evidence and mitigations.
+* ``GET /report/{report_id}/word`` — the same report as a Word document.
 * ``GET /health`` — Redis + Postgres reachability probe used by Docker.
 
 Resources (Redis client, asyncpg pool) live for the lifetime of the
@@ -26,17 +29,19 @@ from typing import Any
 from uuid import uuid4
 
 import structlog
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from mirador.azure_identity import postgres_connect_args
 from mirador.exceptions import AgentError
+from mirador.export.word import report_to_word
 from mirador.graph.graph import run_pipeline
 from mirador.graph.streaming import stream_pipeline_events
 from mirador.memory.episodic import EpisodicMemory
 from mirador.memory.postgres import to_asyncpg_dsn
-from mirador.memory.report_cache import get_report_cache
+from mirador.memory.report_cache import get_full_report_cache, get_report_cache
+from mirador.memory.report_store import ReportStore
 from mirador.memory.working import check_redis_health
 from mirador.schemas.models import (
     AgentEvent,
@@ -239,6 +244,37 @@ def create_app() -> FastAPI:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="report not found",
+        )
+
+    # ----- GET /report/{report_id}/full and /word ---------------------------
+
+    async def full_report(report_id: str, pool: Any = Depends(get_pg_pool)) -> ThreatReport:
+        report = get_full_report_cache().get(report_id)
+        if report is None and pool is not None:
+            report = await ReportStore(pool=pool).get(report_id)
+        if report is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="full report not found",
+            )
+        return report
+
+    @app.get("/report/{report_id}/full", response_model=ThreatReport)
+    async def get_full_report(report: ThreatReport = Depends(full_report)) -> ThreatReport:
+        """Fetch a complete report. Runs older than migration 005 have none."""
+        return report
+
+    @app.get("/report/{report_id}/word")
+    def get_word_report(report: ThreatReport = Depends(full_report)) -> Response:
+        """Download a complete report as a Word document."""
+        return Response(
+            report_to_word(report),
+            media_type=("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="mirador-report-{report.created_at:%Y-%m-%d}.docx"'
+                )
+            },
         )
 
     # ----- GET /reports ---------------------------------------------------

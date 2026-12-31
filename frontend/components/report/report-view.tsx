@@ -1,220 +1,155 @@
-"use client";
-
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { Pill } from "@/components/ui/pill";
-import { StatusBar, StatusItem, StatusSep } from "@/components/ui/status-bar";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { SeverityBar } from "@/components/ui/severity-bar";
-import { CriticGauge } from "./critic-gauge";
-import { MetaChip } from "./meta-chip";
-import { SurfaceList } from "./surface-list";
-import type { ThreatReportSummary } from "@/lib/schemas";
-import { shortId } from "@/lib/format";
+import { ReportHorizon, type HorizonThreat } from "@/components/panorama/report-horizon";
+import { wordReportUrl } from "@/lib/api";
+import { FOCUS_LABEL, formatDate } from "@/lib/format";
 import { langfuseTraceUrl } from "@/lib/langfuse";
+import type { ThreatReport, ThreatReportSummary } from "@/lib/schemas";
+import { SEVERITIES, describeBreakdown, surfaces } from "@/lib/severity";
+import { CopyJson } from "./copy-json";
+import { Coverage } from "./coverage";
+import { PdfButton } from "./pdf-button";
+import { Threat } from "./threat";
+import { Trail } from "./trail";
 
-interface Props {
-  report: ThreatReportSummary;
+export function ReportView({ report, full }: { report: ThreatReportSummary; full: ThreatReport | null }) {
+  const traceUrl = langfuseTraceUrl(report.id);
+  const long = report.target_description.length > 160;
+  const passes = report.iteration_count;
+  const threats = [...(full?.threat_surfaces ?? [])].sort(
+    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
+  );
+  const horizon: HorizonThreat[] = full
+    ? threats
+    : surfaces(report.severity_breakdown).map((severity) => ({ severity }));
+  const gaps = full?.critic_report.gaps ?? [];
+
+  return (
+    <article>
+      <header className="overflow-clip bg-sign pt-8 sm:pt-12">
+        <div className="shell">
+          <p>Threat report, {formatDate(report.created_at)}</p>
+          <h1
+            className={
+              long
+                ? "mt-2 max-w-[80ch] text-xl font-bold leading-snug"
+                : "mt-2 max-w-[38ch] text-[clamp(1.5rem,2.7vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.015em]"
+            }
+          >
+            {report.target_description}
+          </h1>
+          <div className="mt-3 flex flex-wrap gap-x-6 print:hidden">
+            <PdfButton />
+            {full && (
+              <a className="link py-2.5 font-semibold" href={wordReportUrl(report.id)} download>
+                Download for Word
+              </a>
+            )}
+          </div>
+        </div>
+        <div className="shell mt-4">
+          <ReportHorizon threats={horizon} />
+        </div>
+      </header>
+      <div className="bg-ink pb-6 pt-4 text-white">
+        <div className="shell">
+          {full && (
+            <ol
+              className="mb-5 grid gap-y-1.5 text-[15px] leading-tight lg:grid-cols-[var(--columns)] lg:text-center"
+              style={{ "--columns": `repeat(${threats.length}, minmax(0, 1fr))` } as React.CSSProperties}
+            >
+              {threats.map((threat, i) => (
+                <li key={threat.id} className="lg:px-2">
+                  <a href={`#threat-${i + 1}`} className="font-semibold underline-offset-4 hover:underline">
+                    {i + 1}. {threat.name}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="text-lg font-bold">
+            {report.surface_count} {report.surface_count === 1 ? "threat" : "threats"}:{" "}
+            {describeBreakdown(report.severity_breakdown)}
+          </p>
+          <p className="text-[15px] text-white/85">
+            One summit per threat, from the most severe to the least. The higher the summit, the
+            more severe the threat.{full && <span className="print:hidden"> Select one to read about it.</span>}
+          </p>
+        </div>
+      </div>
+      {full && <Trail names={threats.map((t) => t.name)} />}
+
+      <div className="shell grid gap-x-20 gap-y-12 pt-12 lg:grid-cols-[1fr_270px] print:block">
+        <section>
+          {full ? (
+            <>
+              {threats.map((threat, i) => (
+                <Threat key={threat.id} threat={threat} number={i + 1} />
+              ))}
+              {gaps.length > 0 && (
+                <div className="border-t-[3px] border-ink pt-6">
+                  <h2 className="text-section">What the analysis may have missed</h2>
+                  <ul className="mt-4 list-disc space-y-1.5 pl-5">
+                    {gaps.map((gap) => (
+                      <li key={gap}>{gap}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          ) : (
+            <SavedSummary vectors={report.top_attack_vectors} />
+          )}
+        </section>
+
+        <aside className="space-y-8 print:mt-10 print:grid print:grid-cols-3 print:gap-x-10 print:space-y-0 print:break-inside-avoid">
+          {typeof report.overall_critic_score === "number" && <Coverage score={report.overall_critic_score} />}
+          {report.focus_areas_covered.length > 0 && (
+            <div>
+              <h2 className="font-bold">Areas examined</h2>
+              <ul className="mt-1">
+                {report.focus_areas_covered.map((area) => (
+                  <li key={area}>{FOCUS_LABEL[area]}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {typeof passes === "number" && passes > 0 && (
+            <div>
+              <h2 className="font-bold">Research passes</h2>
+              <p>{passes} of 3 at most</p>
+            </div>
+          )}
+          <div className="flex flex-col items-start gap-3 print:hidden">
+            <Link href="/analyze" className="signpost">New analysis</Link>
+            <CopyJson report={full ?? report} />
+            {traceUrl && (
+              <a className="link font-semibold" href={traceUrl} target="_blank" rel="noreferrer noopener">
+                Open the trace in Langfuse
+              </a>
+            )}
+          </div>
+        </aside>
+      </div>
+    </article>
+  );
 }
 
-const FOCUS_LABEL: Record<string, string> = {
-  injection: "injection",
-  data_leakage: "data leakage",
-  supply_chain: "supply chain",
-  dos: "denial of service",
-  model_extraction: "model extraction",
-  other: "other",
-};
-
-export function ReportView({ report }: Props) {
-  const router = useRouter();
-  const [copied, setCopied] = useState(false);
-  const copiedTimer = useRef<number | null>(null);
-  const total = Object.values(report.severity_breakdown).reduce(
-    (acc, v) => acc + v,
-    0,
-  );
-  const traceUrl = langfuseTraceUrl(report.id);
-
-  useEffect(
-    () => () => {
-      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
-
-  function copyJson() {
-    navigator.clipboard
-      ?.writeText(JSON.stringify(report, null, 2))
-      .then(() => {
-        setCopied(true);
-        if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-        copiedTimer.current = window.setTimeout(() => setCopied(false), 1600);
-      })
-      .catch(() => {
-        // Clipboard unavailable (insecure context) — leave the label as-is.
-      });
-  }
-
+/** Runs made before full reports were kept only have their attack paths. */
+function SavedSummary({ vectors }: { vectors: string[] }) {
   return (
     <>
-      <StatusBar>
-        <Pill tone="complete">Analysis complete</Pill>
-        <StatusSep />
-        <StatusItem label="Run">{shortId(report.id)}</StatusItem>
-        <StatusSep />
-        <StatusItem label="Surfaces">
-          <span className="tabular">{report.surface_count}</span>
-        </StatusItem>
-        <StatusSep />
-        <StatusItem label="Findings">
-          <span className="tabular">{total}</span>
-        </StatusItem>
-        <span className="ml-auto">
-          {traceUrl ? (
-            <a
-              href={traceUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="text-accent border-b border-dotted border-current"
-            >
-              ↗ langfuse trace
-            </a>
-          ) : (
-            <span
-              className="text-fg-faint uppercase tracking-[0.08em] text-[10.5px]"
-              title="Set NEXT_PUBLIC_LANGFUSE_HOST in frontend/.env.local to enable"
-            >
-              langfuse — not configured
-            </span>
-          )}
-        </span>
-      </StatusBar>
-
-      <section className="mt-ds-4 border border-border bg-bg-card px-ds-6 py-ds-6 reveal reveal-1">
-        <header className="flex items-center justify-between mb-ds-5 flex-wrap gap-ds-2">
-          <div className="text-[11px] uppercase tracking-[0.1em] text-agent-writer before:content-['●_']">
-            Report ready
-          </div>
-          <div className="text-[11px] text-fg-faint tracking-[0.06em] tabular">
-            {formatDate(report.created_at)} · id:{shortId(report.id)}
-          </div>
-        </header>
-
-        <blockquote className="text-[15px] text-fg leading-[1.65] mb-ds-6 pl-ds-3 border-l-2 border-accent">
-          <div className="text-[10.5px] tracking-[0.12em] text-fg-faint mb-[6px]">
-            TARGET /
-          </div>
-          {report.target_description}
-        </blockquote>
-
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-ds-5 items-start">
-          <div>
-            <div className="text-[10.5px] uppercase tracking-[0.14em] text-fg-faint mb-ds-2">
-              ─ severity spectrum
-            </div>
-            <SeverityBar breakdown={report.severity_breakdown} />
-          </div>
-          <span className="inline-flex gap-ds-2 flex-wrap">
-            <MetaChip label="Surfaces" value={report.surface_count} />
-            <MetaChip label="Focus areas" value={report.focus_areas_covered.length} />
-            <MetaChip label="Vectors" value={report.top_attack_vectors.length} />
-          </span>
-        </div>
-
-        {typeof report.overall_critic_score === "number" && (
-          <CriticGauge
-            score={report.overall_critic_score}
-            iterationCount={report.iteration_count}
-            className="mt-ds-5 pt-ds-4 border-t border-border"
-          />
-        )}
-
-        {report.focus_areas_covered.length > 0 && (
-          <div className="mt-ds-5 flex items-center gap-ds-2 flex-wrap">
-            <span className="text-[10.5px] uppercase tracking-[0.14em] text-fg-faint mr-ds-2">
-              ─ focus areas covered
-            </span>
-            {report.focus_areas_covered.map((f) => (
-              <Badge key={f} tone="agent-researcher">
-                {FOCUS_LABEL[f] ?? f}
-              </Badge>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="mt-ds-6 reveal reveal-2">
-        <div className="flex items-center gap-ds-3 mb-ds-4">
-          <span aria-hidden className="text-fg-faint">─</span>
-          <span className="text-[11px] uppercase tracking-[0.16em] text-fg-muted font-medium">
-            Top attack vectors · {report.top_attack_vectors.length}
-          </span>
-          <span className="flex-1 h-px bg-border" />
-          <span className="text-[10.5px] text-fg-faint tracking-[0.08em]">
-            click to expand
-          </span>
-        </div>
-        <SurfaceList vectors={report.top_attack_vectors} />
-      </section>
-
-      <footer className="mt-ds-6 border border-border bg-bg-deep px-ds-5 py-ds-4 flex items-center justify-between gap-ds-5 flex-wrap text-[11px] text-fg-muted tracking-[0.04em] reveal reveal-3">
-        <div className="flex gap-ds-5 flex-wrap">
-          <FooterStat label="Report ID" value={shortId(report.id)} />
-          <FooterStat label="Surfaces" value={report.surface_count} />
-          <FooterStat label="Critical" value={report.severity_breakdown.critical ?? 0} />
-          <FooterStat label="High" value={report.severity_breakdown.high ?? 0} />
-        </div>
-        <div className="flex gap-ds-3 flex-wrap">
-          <Button variant="primary" onClick={() => router.push("/")}>
-            ▶ Re-run
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={copyJson}
-            aria-live="polite"
-            className={copied ? "border-agent-writer text-agent-writer" : undefined}
-          >
-            {copied ? "✓ Copied" : "Copy JSON"}
-          </Button>
-          {traceUrl && (
-            <Link
-              href={traceUrl as never}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="border border-transparent px-[18px] py-[11px] text-[12px] uppercase tracking-[0.14em] font-medium text-fg-muted hover:text-fg hover:border-border"
-            >
-              ↗ Open in Langfuse
-            </Link>
-          )}
-        </div>
-      </footer>
+      <h2 className="text-section">Main attack paths</h2>
+      <ul className="mt-6">
+        {vectors.map((vector) => (
+          <li key={vector} className="max-w-[66ch] border-t border-rule py-5 text-lg leading-snug">
+            {vector}
+          </li>
+        ))}
+      </ul>
+      <p className="max-w-[66ch] border-t border-rule pt-5 text-[15px] text-ink-soft">
+        Only a summary was kept for this analysis. Run it again to get each threat with its
+        evidence and mitigations.
+      </p>
     </>
   );
-}
-
-function FooterStat({
-  label,
-  value,
-}: {
-  label: string;
-  value: React.ReactNode;
-}) {
-  return (
-    <span className="uppercase tracking-[0.08em]">
-      {label}
-      <strong className="text-fg font-medium ml-[6px] tabular">{value}</strong>
-    </span>
-  );
-}
-
-function formatDate(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return `${d.toISOString().slice(0, 19).replace("T", " ")} UTC`;
-  } catch {
-    return iso;
-  }
 }

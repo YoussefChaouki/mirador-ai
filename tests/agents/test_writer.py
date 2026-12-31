@@ -261,6 +261,25 @@ async def test_writer_persists_summary_via_episodic_memory() -> None:
     assert len(embedding) == 1536
 
 
+async def test_writer_stores_the_full_report_even_without_embeddings() -> None:
+    store = AsyncMock()
+    state = _state(surfaces=[_surface("Prompt Injection", Severity.HIGH, ["x"])], critic=_critic())
+
+    out = await WriterAgent(report_store=store).run(state)
+
+    store.store.assert_awaited_once_with(out["threat_report"])
+
+
+async def test_writer_report_store_failure_does_not_abort() -> None:
+    store = AsyncMock()
+    store.store.side_effect = MemoryLayerError("down")
+    state = _state(surfaces=[_surface("Prompt Injection", Severity.HIGH, ["x"])], critic=_critic())
+
+    out = await WriterAgent(report_store=store).run(state)
+
+    assert out["threat_report"] is not None
+
+
 async def test_writer_top_attack_vectors_capped_at_five() -> None:
     surfaces = [_surface(f"Surface {i}", Severity.HIGH, [f"vector_{i}"] * 3) for i in range(8)]
     state = _state(surfaces=surfaces, critic=_critic())

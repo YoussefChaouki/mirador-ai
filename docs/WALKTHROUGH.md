@@ -106,9 +106,8 @@ Two things worth noting on real (not cherry-picked) output:
 ## What a finding's evidence actually looks like
 
 `ThreatReportSummary` (above, what's persisted) intentionally drops
-per-surface evidence — only the live `ThreatReport` returned by `POST
-/analyze` carries it, by design (episodic memory stores summaries, not full
-reports). Here's one real `ThreatSurface.evidence` entry from a separate
+per-surface evidence, because the agents only need the summary. The complete
+`ThreatReport` is returned by `POST /analyze` and by `GET /report/{id}/full`. Here's one real `ThreatSurface.evidence` entry from a separate
 run (`ml_pipeline` architecture), showing the citation format:
 
 ```json

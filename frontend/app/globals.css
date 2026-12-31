@@ -1,172 +1,275 @@
-/* JetBrains Mono — sole font allowed by the design system. */
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap");
+@import "@fontsource-variable/overpass";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-
 @layer base {
-  :root {
-    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-
-    /* CSS variables mirror tailwind.config.ts so primitives can use either. */
-    --bg: #0a0c10;
-    --bg-deep: #06080b;
-    --bg-card: #0e1116;
-    --bg-elev: #11141a;
-    --border: #1a1f28;
-    --border-emph: #2a323e;
-    --fg: #d4d8de;
-    --fg-muted: #7a8290;
-    --fg-faint: #4a525e;
-    --accent: #5ed4c1;
-  }
-
-  * {
-    box-sizing: border-box;
-    border-radius: 0;
-  }
-
-  html,
-  body {
-    margin: 0;
-    padding: 0;
-  }
-
   html {
+    color-scheme: light;
     scroll-behavior: smooth;
-    /* Sticky nav (~48px) — keeps section headings clear of the bar
-       when in-page anchors scroll into view. */
-    scroll-padding-top: 64px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
   }
 
   body {
-    background: var(--bg);
-    color: var(--fg);
-    font-family: var(--font-mono);
-    font-size: 13px;
-    line-height: 1.6;
-    font-weight: 400;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-    /* Subtle teal glow at top + 3 % noise — copied verbatim from the design. */
-    background-image:
-      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(94, 212, 193, 0.035), transparent 70%),
-      url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.03 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-attachment: fixed;
-    min-height: 100vh;
+    @apply bg-white font-sans text-base leading-relaxed text-ink;
+    overflow-x: clip;
   }
 
   ::selection {
-    background: var(--accent);
-    color: var(--bg);
+    @apply bg-ink text-sign;
   }
 
-  a {
-    color: var(--accent);
-    text-decoration: none;
-  }
-
-  textarea:focus,
-  input:focus {
-    outline: none;
-  }
-
-  /* Keyboard-only focus ring — coherent with the hairline aesthetic. */
   :focus-visible {
-    outline: 1px solid var(--accent);
-    outline-offset: 2px;
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-page px-5 sm:px-8;
   }
 
-  /* Thin terminal scrollbar — the default chrome bar breaks the hairline look. */
+  .link {
+    @apply underline decoration-2 underline-offset-4 hover:decoration-[3px];
+  }
+
+  /* A direction sign. The shape sits on a pseudo-element so that it does not
+     cut off the focus outline. */
+  .signpost {
+    @apply relative isolate inline-flex min-h-[52px] items-center pl-6 pr-12 text-lg font-bold text-sign;
+  }
+  .signpost::before {
+    content: "";
+    @apply absolute inset-0 -z-10 bg-ink;
+    clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 50%, calc(100% - 24px) 100%, 0 100%);
+    transform-origin: left;
+    transition: transform 160ms ease-out;
+  }
+  .signpost:hover:not(:disabled)::before {
+    transform: scaleX(1.05);
+  }
+  .signpost:focus-visible {
+    outline-color: theme("colors.ink.DEFAULT");
+  }
+  .signpost:disabled {
+    @apply cursor-not-allowed text-white;
+  }
+  .signpost:disabled::before {
+    opacity: 0.6;
+  }
+
+  .waypoint-active::after {
+    content: "";
+    @apply absolute -inset-[7px] rounded-full border-2 border-ink;
+    animation: beacon 1.8s ease-out infinite;
+  }
+}
+
+@keyframes beacon {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+.summit {
+  cursor: pointer;
+  outline: none;
+}
+.summit:hover .summit-body {
+  fill: #ffb577;
+}
+.summit:focus-visible path[stroke] {
+  stroke-width: 4;
+}
+.summit-name:hover,
+.summit-name:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  outline: none;
+}
+
+/* The threats of a report come out of the ground when it opens. */
+.summit-rise {
+  animation: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(300px);
+  }
+}
+@keyframes sink {
+  to {
+    transform: translateY(var(--sink));
+  }
+}
+
+/* Home page: the lookout sweeps its lamp over the summits, in the wind. */
+@property --sweep {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --swing {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.beam-aim {
+  transition: transform 900ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+.beam-sweep {
+  /* --swing goes back and forth, --sweep sets how wide. */
+  transform: rotate(calc(var(--sweep) * var(--swing) * 14deg));
+  transition: --sweep 900ms;
+  animation: sweep 9s ease-in-out infinite alternate;
+}
+.beam-still {
+  --sweep: 0.06;
+}
+.gust {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.45 1.1;
+  stroke-dashoffset: 0.46;
+  opacity: 0;
+  animation: gust 7.5s linear infinite;
+}
+.fir {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: sway 3.2s ease-in-out infinite;
+}
+.flag {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: flap 1.1s ease-in-out infinite alternate;
+}
+.scene-still * {
+  animation-play-state: paused;
+}
+
+@keyframes sweep {
+  from {
+    --swing: -1;
+  }
+  to {
+    --swing: 1;
+  }
+}
+@keyframes gust {
+  0% {
+    stroke-dashoffset: 0.46;
+    opacity: 1;
+  }
+  34% {
+    stroke-dashoffset: -1;
+    opacity: 1;
+  }
+  35%,
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+@keyframes sway {
+  0%,
+  70%,
+  100% {
+    transform: skewX(0deg);
+  }
+  25% {
+    transform: skewX(-15deg);
+  }
+  45% {
+    transform: skewX(-6deg);
+  }
+}
+@keyframes flap {
+  from {
+    transform: skewY(-9deg);
+  }
+  to {
+    transform: skewY(9deg) scaleX(0.9);
+  }
+}
+
+/* Effects driven by the scroll position. Browsers without support show the
+   finished drawing. */
+@supports (animation-timeline: view()) {
+  .scroll-rise .summit-rise {
+    animation: rise linear backwards;
+    animation-timeline: --rise;
+    animation-range: entry 25% cover 45%;
+  }
+  .scroll-rise {
+    view-timeline: --rise;
+  }
+  [class*="scroll-sink"] {
+    animation: sink linear forwards;
+    animation-timeline: scroll(root);
+    animation-range: 40px 760px;
+  }
+  .scroll-sink-far {
+    --sink: 190px;
+  }
+  .scroll-sink-mid {
+    --sink: 150px;
+  }
+  .scroll-sink-near {
+    --sink: 110px;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 0;
+  }
+  @page :first {
+    margin-top: 0;
+  }
+  html {
+    font-size: 12px;
+  }
   * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-emph) transparent;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    animation: none !important;
   }
-  *::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+  body > header,
+  body > footer {
+    display: none;
   }
-  *::-webkit-scrollbar-track {
-    background: transparent;
+  main {
+    padding-bottom: 0 !important;
   }
-  *::-webkit-scrollbar-thumb {
-    background: var(--border-emph);
-    border-radius: 0;
+  h2,
+  h3 {
+    break-after: avoid;
   }
-  *::-webkit-scrollbar-thumb:hover {
-    background: var(--fg-faint);
-  }
-}
-
-@layer utilities {
-  .tabular {
-    font-variant-numeric: tabular-nums;
-  }
-  .hairline {
-    border: 1px solid var(--border);
-  }
-  .hairline-t {
-    border-top: 1px solid var(--border);
-  }
-  .hairline-b {
-    border-bottom: 1px solid var(--border);
-  }
-
-  /* Staggered page-load reveal. Apply .reveal + a .reveal-N delay step.
-     One orchestrated entrance per page — not scattered micro-motion. */
-  .reveal {
-    animation: reveal 0.5s cubic-bezier(0.2, 0.65, 0.25, 1) both;
-  }
-  .reveal-1 { animation-delay: 0.05s; }
-  .reveal-2 { animation-delay: 0.12s; }
-  .reveal-3 { animation-delay: 0.2s; }
-  .reveal-4 { animation-delay: 0.3s; }
-  .reveal-5 { animation-delay: 0.42s; }
-
-  /* Single event-row entrance for the live feed (slide from the rail). */
-  .feed-enter {
-    animation: feed-enter 0.28s cubic-bezier(0.2, 0.65, 0.25, 1) both;
-  }
-}
-
-@keyframes reveal {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes feed-enter {
-  from {
-    opacity: 0;
-    transform: translateX(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+  li,
+  p {
+    break-inside: avoid;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reveal,
-  .reveal-1,
-  .reveal-2,
-  .reveal-3,
-  .reveal-4,
-  .reveal-5,
-  .feed-enter {
-    animation: none;
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
