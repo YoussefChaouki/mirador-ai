@@ -76,15 +76,32 @@ variable "embedding_model" {
 }
 
 variable "database_sku" {
-  description = "PostgreSQL size, as tier_name. Regions differ: West US 3 documents only the v2 burstable sizes."
+  description = "PostgreSQL size, as tier_name. Check what the region offers to the subscription."
   type        = string
-  default     = "B_Standard_B2ats_v2"
+  default     = "B_Standard_B1ms"
 }
 
-variable "allowed_user_object_ids" {
-  description = "Entra object IDs of the only people who can sign in, besides whoever applies this configuration."
+variable "running" {
+  description = "Creates the database and the containers, which are what costs money. Setting it back to false deletes them, stored reports included."
+  type        = bool
+  default     = false
+}
+
+variable "github_client_id" {
+  description = "Client ID of the GitHub OAuth app used to sign in. Its secret goes straight to Key Vault, never here."
+  type        = string
+  default     = ""
+}
+
+variable "allowed_github_ids" {
+  description = "Numeric IDs of the only GitHub accounts that can use the application (api.github.com/users/<name>). Names can be reassigned, IDs cannot."
   type        = set(string)
   default     = []
+
+  validation {
+    condition     = alltrue([for id in var.allowed_github_ids : can(regex("^[0-9]+$", id))])
+    error_message = "Give numeric account IDs, not user names."
+  }
 }
 
 variable "budget_emails" {

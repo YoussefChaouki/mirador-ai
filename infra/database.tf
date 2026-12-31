@@ -1,4 +1,6 @@
 resource "azurerm_postgresql_flexible_server" "main" {
+  count = local.running
+
   name                         = "psql-${local.name}-${local.suffix}"
   resource_group_name          = azurerm_resource_group.main.name
   location                     = azurerm_resource_group.main.location
@@ -23,7 +25,9 @@ resource "azurerm_postgresql_flexible_server" "main" {
 }
 
 resource "azurerm_postgresql_flexible_server_active_directory_administrator" "setup" {
-  server_name         = azurerm_postgresql_flexible_server.main.name
+  count = local.running
+
+  server_name         = azurerm_postgresql_flexible_server.main[0].name
   resource_group_name = azurerm_resource_group.main.name
   tenant_id           = data.azurerm_client_config.current.tenant_id
   object_id           = azurerm_user_assigned_identity.main["setup"].principal_id
@@ -32,14 +36,18 @@ resource "azurerm_postgresql_flexible_server_active_directory_administrator" "se
 }
 
 resource "azurerm_postgresql_flexible_server_configuration" "extensions" {
+  count = local.running
+
   name      = "azure.extensions"
-  server_id = azurerm_postgresql_flexible_server.main.id
+  server_id = azurerm_postgresql_flexible_server.main[0].id
   value     = "VECTOR"
 }
 
 resource "azurerm_postgresql_flexible_server_database" "main" {
+  count = local.running
+
   name      = local.database_name
-  server_id = azurerm_postgresql_flexible_server.main.id
+  server_id = azurerm_postgresql_flexible_server.main[0].id
   charset   = "UTF8"
   collation = "en_US.utf8"
 }
@@ -48,8 +56,10 @@ resource "azurerm_postgresql_flexible_server_database" "main" {
 # included, so Entra sign-in is the real barrier. A private network would close
 # this, for a fixed monthly cost.
 resource "azurerm_postgresql_flexible_server_firewall_rule" "azure" {
+  count = local.running
+
   name             = "azure-services"
-  server_id        = azurerm_postgresql_flexible_server.main.id
+  server_id        = azurerm_postgresql_flexible_server.main[0].id
   start_ip_address = "0.0.0.0"
   end_ip_address   = "0.0.0.0"
 }

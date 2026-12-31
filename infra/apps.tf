@@ -18,9 +18,9 @@ locals {
     },
   )
   identity_env = {
-    for role in ["app", "setup"] : role => {
+    for role in var.running ? ["app", "setup"] : [] : role => {
       AZURE_MANAGED_IDENTITY_CLIENT_ID = azurerm_user_assigned_identity.main[role].client_id
-      POSTGRES_DSN                     = "postgresql+asyncpg://${azurerm_user_assigned_identity.main[role].name}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${local.database_name}"
+      POSTGRES_DSN                     = "postgresql+asyncpg://${azurerm_user_assigned_identity.main[role].name}@${azurerm_postgresql_flexible_server.main[0].fqdn}:5432/${local.database_name}"
     }
   }
 }
@@ -40,6 +40,8 @@ resource "azurerm_container_app_environment" "main" {
 }
 
 resource "azurerm_container_app" "api" {
+  count = local.running
+
   name                         = "ca-${local.name}-api"
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
@@ -122,6 +124,8 @@ resource "azurerm_container_app" "api" {
 }
 
 resource "azurerm_container_app" "web" {
+  count = local.running
+
   name                         = local.web_name
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
@@ -137,7 +141,7 @@ resource "azurerm_container_app" "web" {
   secret {
     name                = "signin-secret"
     identity            = azurerm_user_assigned_identity.main["web"].id
-    key_vault_secret_id = "${azurerm_key_vault.main.vault_uri}secrets/${azapi_resource.signin_secret.name}"
+    key_vault_secret_id = "${azurerm_key_vault.main.vault_uri}secrets/${local.signin_secret_name}"
   }
 
   ingress {
@@ -162,19 +166,30 @@ resource "azurerm_container_app" "web" {
 
       env {
         name  = "MIRADOR_API_URL"
-        value = "https://${azurerm_container_app.api.ingress[0].fqdn}"
+        value = "https://${azurerm_container_app.api[0].ingress[0].fqdn}"
+      }
+
+      env {
+        name  = "MIRADOR_ALLOWED_GITHUB_IDS"
+        value = join(",", var.allowed_github_ids)
       }
 
       readiness_probe {
         transport = "HTTP"
-        path      = "/healthz"
-        port      = 3000
+        # Only versions that check the allowed accounts answer: see frontend/proxy.ts.
+        path = "/healthz/access"
+        port = 3000
       }
     }
   }
 
   lifecycle {
     ignore_changes = [template[0].container[0].image]
+
+    precondition {
+      condition     = var.github_client_id != "" && length(var.allowed_github_ids) > 0
+      error_message = "Set github_client_id and allowed_github_ids before running the application."
+    }
   }
 
   depends_on = [azurerm_role_assignment.web_secret]
@@ -183,6 +198,8 @@ resource "azurerm_container_app" "web" {
 # Applies the migrations, gives the API its database rights and loads the
 # threat patterns. Started by each deployment, before the new version.
 resource "azurerm_container_app_job" "setup" {
+  count = local.running
+
   name                         = "caj-${local.name}-setup"
   resource_group_name          = azurerm_resource_group.main.name
   location                     = azurerm_resource_group.main.location

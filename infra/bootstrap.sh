@@ -20,7 +20,7 @@ for provider in Microsoft.App Microsoft.CognitiveServices Microsoft.Consumption 
 done
 
 az group create --name "$group" --location "$location" --output none
-# The state holds the sign-in secret: no public files, no account keys.
+# The state describes the whole infrastructure: no public files, no account keys.
 az storage account create --name "$account" --resource-group "$group" \
   --location "$location" --sku Standard_LRS --min-tls-version TLS1_2 \
   --allow-blob-public-access false --allow-shared-key-access false --output none
