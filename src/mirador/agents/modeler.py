@@ -7,13 +7,16 @@ on three test systems, 25 of 44 threats rested on nothing the document says.
 Here the facts come first. The model lists the weaknesses they show, as many as
 there are, and names the facts behind each one. Code drops a threat that names
 none, then asks once more about the missing protections that no threat used.
+Last, the whole list is reviewed at once: a threat that the facts do not support
+is dropped, and two threats about one weakness become one. A dropped threat
+leaves its facts unused, and the Critic names those in the report.
 Research supports the threats; it no longer decides which ones exist.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -38,11 +41,6 @@ from mirador.schemas.models import (
 _SOURCES_PER_AREA = 6
 _SUMMARY_CHARS = 250
 
-_EFFECTS = {
-    FactKind.CONTROL: DocumentEffect.LOWERS,
-    FactKind.NOT_IN_PLACE: DocumentEffect.NEUTRAL,
-}
-
 
 class _Draft(BaseModel):
     name: str
@@ -55,6 +53,13 @@ class _Draft(BaseModel):
     attack_vectors: list[str]
     mitigations: list[str]
     sources: list[str] = Field(default_factory=list)
+
+
+class _Verdict(BaseModel):
+    threat: str
+    verdict: Literal["keep", "unfounded", "duplicate"]
+    same_as: str | None = None
+    reason: str = ""
 
 
 class ModelerAgent(AgentBase):
@@ -84,8 +89,14 @@ class ModelerAgent(AgentBase):
                 threats += await self._ask(prompt, facts, sources, state)
             except AgentError as exc:
                 self._logger.warning("follow_up_unreadable", error=str(exc))
+        written = len(threats)
+        threats = await self._review(threats, facts, state)
         self._logger.info(
-            "threats_modelled", threats=len(threats), facts=len(facts), followed_up=len(unused)
+            "threats_modelled",
+            threats=len(threats),
+            written=written,
+            facts=len(facts),
+            followed_up=len(unused),
         )
         threats.sort(key=lambda t: -SEVERITY_ORDER.index(t.severity))
         return cast(AgentState, {**state, "threat_surfaces": threats})
@@ -110,6 +121,39 @@ class ModelerAgent(AgentBase):
                 last = exc
         raise AgentError(f"The threats could not be read: {last}") from last
 
+    async def _review(
+        self, threats: list[ThreatSurface], facts: dict[str, SystemFact], state: AgentState
+    ) -> list[ThreatSurface]:
+        """Drop the threats that the facts do not support and merge the repeated ones."""
+        if not threats:
+            return threats
+        named = {f"T{n}": t for n, t in enumerate(threats, start=1)}
+        llm = self._llm or self._get_llm()
+        try:
+            response = await llm.ainvoke(
+                _build_review(state, facts, named),
+                config=self._invoke_config(state, step="review_threats"),
+            )
+            answer = extract_json_object(str(getattr(response, "content", response)))
+            verdicts = [_Verdict.model_validate(v) for v in answer["verdicts"]]
+        except Exception as exc:
+            self._logger.warning("review_unreadable", error=str(exc))
+            return threats
+        kept = dict(named)
+        for v in verdicts:
+            if v.verdict == "keep" or v.threat not in kept:
+                continue
+            if v.verdict == "duplicate":
+                # A twin that is itself gone would take the weakness with it.
+                if v.same_as not in kept or v.same_as == v.threat:
+                    continue
+                kept[v.same_as] = _with_quotes_of(kept[v.same_as], kept[v.threat])
+            dropped = kept.pop(v.threat)
+            self._logger.info(
+                "threat_dropped", threat=dropped.name, verdict=v.verdict, reason=v.reason
+            )
+        return list(kept.values())
+
     def _threat(
         self, item: Any, facts: dict[str, SystemFact], sources: dict[str, FindingResult]
     ) -> ThreatSurface | None:
@@ -119,7 +163,7 @@ class ModelerAgent(AgentBase):
             draft = _Draft.model_validate(item)
             shown = [facts[k] for k in dict.fromkeys(draft.weakness_facts) if k in facts]
             limits = [facts[k] for k in dict.fromkeys(draft.control_facts) if k in facts]
-            if all(f.kind in _EFFECTS for f in shown):
+            if not shown:
                 self._logger.info("threat_without_weakness", threat=draft.name)
                 return None
             evidence = [sources[k] for k in dict.fromkeys(draft.sources) if k in sources]
@@ -143,15 +187,34 @@ class ModelerAgent(AgentBase):
                             quote=f.quote,
                             page=f.page,
                             section=f.section,
-                            effect=_EFFECTS.get(f.kind, DocumentEffect.RAISES),
+                            effect=effect,
                         )
-                        for f in [*shown, *(f for f in limits if f not in shown)]
+                        for f, effect in [
+                            *((f, DocumentEffect.RAISES) for f in shown),
+                            *((f, _limit(f)) for f in limits if f not in shown),
+                        ]
                     ],
                 ),
             )
         except ValidationError as exc:
             self._logger.warning("threat_unreadable", error=str(exc))
             return None
+
+
+def _limit(fact: SystemFact) -> DocumentEffect:
+    """A protection that is only planned limits nothing."""
+    planned = fact.kind is FactKind.NOT_IN_PLACE
+    return DocumentEffect.NEUTRAL if planned else DocumentEffect.LOWERS
+
+
+def _with_quotes_of(threat: ThreatSurface, twin: ThreatSurface) -> ThreatSurface:
+    """Add the quotes of a repeated threat to the one that stays."""
+    assert threat.document_check and twin.document_check  # noqa: S101 - set by _threat
+    quotes = threat.document_check.quotes
+    known = {q.quote for q in quotes}
+    extra = [q for q in twin.document_check.quotes if q.quote not in known]
+    check = threat.document_check.model_copy(update={"quotes": [*quotes, *extra]})
+    return threat.model_copy(update={"document_check": check})
 
 
 def uncovered_gaps(facts: Any, threats: list[ThreatSurface]) -> list[SystemFact]:  # noqa: ANN401
@@ -190,13 +253,15 @@ def _context(
 
 
 _RULES = """\
-- Start from the facts. Look at each data flow and each access: who can reach what, with \
-which rights, and what protects it. A weakness is a fact that lets someone cause damage, or \
+- Start from the facts and follow the data: what enters the model and who wrote it, what the \
+system can reach and with which rights, where the output of the model goes, where data is \
+kept and who can read it. At each step, look for what protects it. A weakness is a fact that lets someone cause damage, or \
 that lets a wrong output of the model cause damage.
 - One threat per weakness. Two attacks on the same weakness are one threat. Never add a \
 threat to fill a category: a well protected system has few.
 - Read the controls first. When a control stops the attack, there is no threat. When it only \
 limits it, name it and lower the severity.
+- The kinds of facts were set quickly and can be wrong: judge the quote itself.
 - State as true only what the facts state. When the document is silent about a protection, \
 do not say that it is missing, and do not build a threat on that silence.
 - An attack path must be possible for a person who has the access described in the facts.
@@ -240,3 +305,45 @@ def _build_follow_up(
             _RULES,
         )
     )
+
+
+def _build_review(
+    state: AgentState, facts: dict[str, SystemFact], threats: dict[str, ThreatSurface]
+) -> str:
+    def quotes(threat: ThreatSurface) -> str:
+        check = threat.document_check
+        return " / ".join(
+            q.quote for q in (check.quotes if check else []) if q.effect is DocumentEffect.RAISES
+        )
+
+    written = "\n\n".join(
+        f"{label}. {t.name}\n{t.description}\nAttack: {'; '.join(t.attack_vectors)}\n"
+        f"Written from: {quotes(t)}"
+        for label, t in threats.items()
+    )
+    return "\n\n".join(
+        (
+            "You review the threat model of an AI system before its owner reads it. The owner "
+            "knows the system and will reject a threat that is invented or said twice.",
+            f"System, as the user summed it up:\n{state['target_description']}",
+            facts_block({k: f"{f.kind.value}: {f.quote}" for k, f in facts.items()}),
+            f"Threats to review:\n{written}",
+            _REVIEW_RULES,
+        )
+    )
+
+
+_REVIEW_RULES = """\
+Give one verdict for each threat.
+- keep: the facts show the weakness itself, and no control in place stops the attack. A \
+control that only makes it harder is no reason to drop it. Keep it when you hesitate.
+- unfounded: the attack needs something that no fact states, for example a control that \
+fails, a reviewer who is fooled, a flaw in a product, or a change that is only discussed. A \
+threat that would fit any system, or that rests on the silence of the document, is unfounded \
+too.
+- duplicate: another threat describes the same weakness, and fixing one would fix both. \
+Keep the clearest and give its label in same_as.
+
+Return ONLY a JSON object:
+{"verdicts": [{"threat": "T1", "reason": "one short sentence", "verdict": \
+"keep|unfounded|duplicate", "same_as": null}]}"""

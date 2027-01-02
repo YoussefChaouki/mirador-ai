@@ -48,6 +48,8 @@ STATE = cast(
     },
 )
 
+KEEP: dict[str, Any] = {"verdicts": []}
+
 
 def _threat(name: str, facts: list[str], **extra: Any) -> dict[str, Any]:
     return {
@@ -71,7 +73,9 @@ async def _run(*answers: Any) -> tuple[list[ThreatSurface], list[str]]:
 
 async def test_a_threat_carries_its_facts_and_sources() -> None:
     first = _threat("Logs", ["F1"], control_facts=["F3"], sources=["S1", "S9"])
-    threats, prompts = await _run({"threats": [first]}, {"threats": [_threat("HTML", ["F2"])]})
+    threats, prompts = await _run(
+        {"threats": [first]}, {"threats": [_threat("HTML", ["F2"])]}, KEEP
+    )
 
     logs, html = threats
     assert logs.evidence == [PAPER]
@@ -86,20 +90,57 @@ async def test_a_threat_carries_its_facts_and_sources() -> None:
 
 
 async def test_a_threat_without_a_weakness_is_dropped() -> None:
-    answer = {"threats": [_threat("Silence", []), _threat("Control", ["F3"]), _threat("?", ["F8"])]}
+    answer = {"threats": [_threat("Silence", []), _threat("?", ["F8"])]}
     threats, _ = await _run(answer, {"threats": []})
     assert threats == []
 
 
+async def test_a_weakness_counts_even_when_its_kind_is_wrong() -> None:
+    answer = {"threats": [_threat("Typed as a control", ["F3"])]}
+    threats, _ = await _run(answer, {"threats": []}, KEEP)
+    assert threats[0].document_check is not None
+    assert threats[0].document_check.quotes[0].effect == "raises"
+
+
+async def test_the_review_drops_and_merges() -> None:
+    written = {
+        "threats": [_threat("Logs", ["F1"]), _threat("Again", ["F2"]), _threat("Guess", ["F3"])]
+    }
+    review = {
+        "verdicts": [
+            {"threat": "T1", "verdict": "keep"},
+            {"threat": "T2", "verdict": "duplicate", "same_as": "T1"},
+            {"threat": "T3", "verdict": "unfounded"},
+        ]
+    }
+    (threat,), prompts = await _run(written, review)
+    assert threat.name == "Logs"
+    assert threat.document_check is not None
+    assert [q.quote for q in threat.document_check.quotes] == [OPEN_LOG.quote, RAW_HTML.quote]
+    assert f"Written from: {SIGN_IN.quote}" in prompts[1]
+
+
+async def test_two_threats_that_repeat_each_other_do_not_both_go() -> None:
+    written = {"threats": [_threat("A", ["F1"]), _threat("B", ["F2"])]}
+    review = {
+        "verdicts": [
+            {"threat": "T1", "verdict": "duplicate", "same_as": "T2"},
+            {"threat": "T2", "verdict": "duplicate", "same_as": "T1"},
+        ]
+    }
+    assert len((await _run(written, review))[0]) == 1
+    assert len((await _run(written, "unreadable"))[0]) == 2
+
+
 async def test_an_unreadable_answer_is_asked_again_once() -> None:
     both = {"threats": [_threat("Both", ["F1", "F2"])]}
-    assert len((await _run("sorry", both))[0]) == 1
+    assert len((await _run("sorry", both, KEEP))[0]) == 1
     with pytest.raises(AgentError):
         await _run("sorry", "sorry")
 
 
 async def test_the_critic_lists_the_gaps_no_threat_uses() -> None:
-    threats, _ = await _run({"threats": [_threat("Logs", ["F1"])]}, {"threats": []})
+    threats, _ = await _run({"threats": [_threat("Logs", ["F1"])]}, {"threats": []}, KEEP)
     state = cast(AgentState, {**STATE, "threat_surfaces": threats, "critic_report": None})
 
     report = (await CriticAgent(MagicMock()).run(state))["critic_report"]

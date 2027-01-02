@@ -429,10 +429,10 @@ def _apply(
 ) -> ThreatSurface:
     """Attach the check and move the severity when the quotes allow it."""
     before = surface.severity
+    if surface.document_check:  # the facts the threat was written from come first
+        quotes = [*surface.document_check.quotes, *quotes]
     quotes = _without_overlap(quotes)
     after = _allowed_severity(before, turn.severity or before, quotes)
-    if surface.document_check:  # the facts the threat was written from
-        quotes = _without_overlap([*quotes, *surface.document_check.quotes])
     check = DocumentCheck(
         status=(DocumentCheckStatus.DOCUMENTED if quotes else DocumentCheckStatus.NOT_DOCUMENTED),
         previous_severity=before,
@@ -540,7 +540,8 @@ def _build_prompt(
             "really is for this system.",
             f"System, as the user summed it up:\n{target}",
             f"Threat: {surface.name}\n{surface.description}\nAttack paths:\n{attack_paths}\n"
-            f"Current severity: {surface.severity.value}. It was set without the document: "
+            f"Current severity: {surface.severity.value}. "
+            f"{'' if surface.document_check else 'It was set without the document: '}"
             f"{surface.severity_reasoning or 'no reason given'}",
             SEVERITY_RUBRIC,
             f"Searches made so far: {searches}",
