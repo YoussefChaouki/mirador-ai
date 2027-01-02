@@ -20,6 +20,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 from mirador.agents.base import AgentBase
+from mirador.agents.facts import describe_system
 from mirador.exceptions import AgentError
 from mirador.memory.episodic import EpisodicMemory
 from mirador.schemas.models import (
@@ -101,7 +102,7 @@ class PlannerAgent(AgentBase):
         episodic_context: list[ThreatReportSummary],
         state: AgentState,
     ) -> list[ResearchTask]:
-        prompt = self._build_prompt(target, episodic_context)
+        prompt = self._build_prompt(describe_system(state), episodic_context)
         self.last_prompt = prompt
 
         llm = self._llm or self._get_llm()
@@ -149,17 +150,16 @@ class PlannerAgent(AgentBase):
             f"Each task must declare a priority: {priorities}.\n"
             "Each task must include 1-3 search_queries an MCP-backed agent "
             "will issue against arXiv and MITRE ATLAS.\n"
-            "Each task must include 1-2 cve_keywords for NVD, of 1 to 3 words each. "
+            "Each task must include 0-2 cve_keywords for NVD, of 1 to 3 words each. "
             "NVD only returns a CVE whose description holds every word: name a "
-            "product that the target description mentions, or a flaw or component "
-            "specific to AI systems. Never a general flaw such as 'SQL injection', "
-            "and never a library that the description does not name.\n\n"
+            "product or a component that the target above names, in the same words. "
+            "Give an empty list when it names none.\n\n"
             "Return ONLY a JSON array of objects with keys: description, "
             "focus_area, priority, search_queries, cve_keywords. Do not wrap in markdown.\n"
             'Example item: {"description": "Investigate prompt-injection '
             'attacks against the RAG retrieval layer.", "focus_area": '
             '"injection", "priority": "high", "search_queries": '
-            '["prompt injection RAG"], "cve_keywords": ["prompt injection"]}'
+            '["prompt injection RAG"], "cve_keywords": ["LangChain"]}'
         )
 
 

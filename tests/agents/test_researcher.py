@@ -126,6 +126,7 @@ def _make_task(focus: FocusArea, query: str = "prompt injection") -> ResearchTas
         focus_area=focus,
         priority=Priority.HIGH,
         search_queries=[query],
+        cve_keywords=["pgvector"],
     )
 
 
@@ -205,7 +206,7 @@ async def test_re_research_uses_critic_tasks_only() -> None:
     # Every call should reference the re-research task's id, not the plan task.
     for _, _, kwargs in fake.calls:
         query = kwargs.get("query") or kwargs.get("keyword")
-        assert query == "denial of service"
+        assert query in {"denial of service", "pgvector"}
     assert out["iteration_count"] == 2
 
 
@@ -579,8 +580,8 @@ async def test_all_search_queries_are_fanned_out() -> None:
 
     await agent.run(_state(plan=[task]))
 
-    # 1 task × 3 MCP servers × 3 queries = 9 calls.
-    assert len(fake.calls) == 9
+    # 3 queries for arXiv and ATLAS. NVD has its own keywords, none here.
+    assert len(fake.calls) == 6
     issued = {str(kw.get("query") or kw.get("keyword")) for _, _, kw in fake.calls}
     assert issued == {"prompt injection RAG", "indirect injection", "jailbreak retrieval"}
 
@@ -592,7 +593,7 @@ async def test_nvd_gets_the_short_keywords() -> None:
         focus_area=FocusArea.INJECTION,
         priority=Priority.HIGH,
         search_queries=["indirect prompt injection through retrieved documents"],
-        cve_keywords=["pgvector", "prompt injection in agents", " ", "SQL injection", "Poppler"],
+        cve_keywords=["pgvector", "FastAPI RAG", " ", "SQL injection", "Poppler"],
     )
     fake = FakeMCPClient(responses=_all_three_responses())
 
@@ -600,7 +601,7 @@ async def test_nvd_gets_the_short_keywords() -> None:
 
     assert {kw["keyword"] for _, _, kw in fake.calls if "keyword" in kw} == {
         "pgvector",
-        "prompt injection in",
+        "FastAPI RAG",
     }
     assert {kw["query"] for _, _, kw in fake.calls if "query" in kw} == set(task.search_queries)
 

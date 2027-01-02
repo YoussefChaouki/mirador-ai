@@ -31,6 +31,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 from mirador.agents.base import AgentBase
+from mirador.agents.facts import describe_system
 from mirador.exceptions import AgentError
 from mirador.memory.semantic import SemanticMemory
 from mirador.owasp import OWASP_LLM_TOP10, OWASP_VERSION
@@ -193,7 +194,7 @@ class AnalystAgent(AgentBase):
         fails) — we never let observability hiccups silently drop a
         surface. A ``no`` answer is logged and the surface is skipped.
         """
-        prompt = self._build_relevance_prompt(focus_area, findings, state["target_description"])
+        prompt = self._build_relevance_prompt(focus_area, findings, describe_system(state))
         llm = self._llm or self._get_llm()
         try:
             response = await llm.ainvoke(
@@ -260,7 +261,7 @@ class AnalystAgent(AgentBase):
             focus_area,
             findings,
             patterns,
-            state["target_description"],
+            describe_system(state),
         )
         self.last_prompts.append(prompt)
 
@@ -370,10 +371,10 @@ class AnalystAgent(AgentBase):
             "Ground the description, attack_vectors and mitigations in the "
             "target's actual components and trust boundaries (auth model, "
             "ingestion paths, exposed services) — not in generic advice. "
-            "A finding about a product shows what can go wrong, not what the target "
-            "runs: never say that the target uses a product its description does not "
-            "name, or that it lacks a control its description does not mention. Write "
-            "'the component that reads the files', not the name of a library.\n"
+            "Say about the target only what its description states: no product it does "
+            "not name, no missing control it does not mention. Take the controls it "
+            "states into account. A finding about another product shows what can go "
+            "wrong, not what the target runs.\n"
             f"Severity must be one of: {severities}. Calibrate it against the "
             "rubric above using the target's trust boundaries — do NOT "
             "default to HIGH. If the evidence does not demonstrate impact at "

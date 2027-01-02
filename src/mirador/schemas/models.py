@@ -104,6 +104,26 @@ class DocumentPassage(BaseModel):
     withheld: bool = False
 
 
+class FactKind(StrEnum):
+    """What a quote of the document tells about the system."""
+
+    COMPONENT = "component"
+    ACCESS = "access"
+    DATA = "data"
+    CONTROL = "control"
+    GAP = "gap"
+    NOT_IN_PLACE = "not_in_place"
+
+
+class SystemFact(BaseModel):
+    """One checked quote of the document, used before any threat is written."""
+
+    kind: FactKind
+    quote: str
+    page: int | None = None
+    section: str | None = None
+
+
 class SystemDocument(BaseModel):
     """Uploaded document that describes the system under analysis."""
 
@@ -145,9 +165,6 @@ class DocumentCheck(BaseModel):
 
     status: DocumentCheckStatus
     previous_severity: Severity
-    previous_text: str | None = Field(
-        default=None, description="Name and description that the document did not support."
-    )
     reasoning: str | None = None
     quotes: list[DocumentQuote] = Field(default_factory=list)
     missing: list[str] = Field(
@@ -278,6 +295,7 @@ class AgentState(TypedDict):
     session_start_time: float
     # Only set when the user gave a document that describes the system.
     document: NotRequired[SystemDocument]
+    system_facts: NotRequired[list[SystemFact]]
     # The threats that ``critic_report`` is about: the next pass rewrites them all.
     reviewed_surfaces: NotRequired[list[ThreatSurface]]
 

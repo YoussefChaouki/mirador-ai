@@ -114,6 +114,19 @@ class DocumentStore:
             raise MemoryLayerError(f"could not read the document: {exc}") from exc
         return SystemDocument(**dict(row), withheld=[DocumentPassage(**dict(p)) for p in withheld])
 
+    async def passages(self, document_id: str) -> list[DocumentPassage]:
+        """Return every passage the model may see, in the order of the document."""
+        try:
+            async with self._pool.acquire() as conn:
+                rows = await conn.fetch(
+                    "SELECT id, page, section, content, withheld FROM system_document_passages"
+                    " WHERE document_id = $1 AND NOT withheld ORDER BY id",
+                    document_id,
+                )
+        except Exception as exc:
+            raise MemoryLayerError(f"could not read the document: {exc}") from exc
+        return [DocumentPassage(**dict(row)) for row in rows]
+
     async def search(
         self, document_id: str, query: str, embedding: list[float], limit: int = 5
     ) -> list[DocumentPassage]:

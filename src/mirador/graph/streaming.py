@@ -89,6 +89,8 @@ async def stream_pipeline_events(
         compiled = build_graph(checkpointer, pg_pool=pg_pool, read_document=document is not None)
         async for chunk in compiled.astream(initial_state, config):
             for node_name, node_state in chunk.items():
+                if node_name == "mapper":
+                    continue  # the interface has no step for it yet
                 yield AgentEvent(
                     session_id=resolved_id,
                     agent=str(node_name),

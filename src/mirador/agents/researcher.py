@@ -20,6 +20,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 from mirador.agents.base import AgentBase
+from mirador.agents.facts import describe_system
 from mirador.exceptions import AgentError, MCPClientError
 from mirador.mcp import MCPClient
 from mirador.observability.langfuse import start_span
@@ -40,21 +41,6 @@ _CONTEXT_EMBED_CHARS = 600
 # plan can't multiply MCP fan-out unboundedly.
 _MAX_QUERIES_PER_TASK = 3
 _MAX_CVE_WORDS = 3
-# Alone, these words find the CVEs of thousands of unrelated products.
-_GENERAL_FLAW_WORDS = frozenset(
-    "access and arbitrary attack authentication authorization broken buffer bypass code command "
-    "control cross csrf data denial deserialization directory disclosure dos escalation execution "
-    "exposure file flaw improper information injection input insecure leak leakage memory missing "
-    "of overflow path privilege rce remote request scripting sensitive service site sql ssrf "
-    "traversal unauthenticated unauthorized upload validation vulnerability xss".split()
-)
-
-# Any of these makes a search about AI systems, whatever product the CVE is about.
-_AI_WORDS = frozenset(
-    "agent agents ai assistant chatbot embedding embeddings generative jailbreak llm llms mcp "
-    "model models prompt prompts rag retrieval vector".split()
-)
-
 # Findings rated in one LLM call. One call per finding took 15 of the 16 minutes
 # of the first live run on Azure.
 _SCORING_BATCH = 15
@@ -114,9 +100,7 @@ class ResearcherAgent(AgentBase):
             client = self._mcp_client or MCPClient()
             owns_client = self._mcp_client is None
             try:
-                raw_findings = await self._gather_findings(
-                    tasks, client, state["target_description"]
-                )
+                raw_findings = await self._gather_findings(tasks, client, describe_system(state))
             finally:
                 if owns_client:
                     await client.aclose()
@@ -460,14 +444,11 @@ class ResearcherAgent(AgentBase):
     def _scoring_rule(self) -> str:
         """Tie the score to the target: the same type of flaw is not enough."""
         state = getattr(self, "_active_state", None)
-        target = f"The system under study: {state['target_description']}\n" if state else ""
+        target = f"The system under study: {describe_system(state)}\n" if state else ""
         return (
             f"{target}"
-            "An 'nvd' document is a flaw of one product. It is relevant only if the system "
-            "description names that product, or if the flaw itself abuses a model, a prompt, an "
-            "AI agent or a vector store. Otherwise it is worth 0.2 at most: a library that could "
-            "do the same job, a product that merely has an AI feature, or the same type of flaw "
-            "in another product prove nothing about this system.\n"
+            "An 'nvd' document is a flaw of one product: it is relevant only if the system uses "
+            "that product. The same type of flaw in another product is worth 0.2 at most.\n"
         )
 
     def _scoring_config(self, task: ResearchTask, step: str) -> dict[str, Any]:
@@ -517,24 +498,17 @@ def _queries_for(task: ResearchTask, source_type: SourceType, target: str) -> li
     coverage. Falls back to the task description when no queries exist.
 
     NVD only returns a CVE whose description holds every word, so it gets the
-    short ``cve_keywords`` when there are some. Those that name a general flaw,
-    or a library that ``target`` does not mention, would bring flaws of products
-    the system may not have.
+    short ``cve_keywords``, and only those made of words that describe the
+    system: a CVE of a product it does not name proves nothing about it.
     """
     if source_type == SourceType.NVD:
-        keywords = [" ".join(k.split()[:_MAX_CVE_WORDS]) for k in task.cve_keywords if k.strip()]
-        if keywords:
-            precise = [k for k in keywords if _fits_the_target(k, target)]
-            return list(dict.fromkeys(precise))[:_MAX_QUERIES_PER_TASK]
+        keywords = [" ".join(k.split()[:_MAX_CVE_WORDS]) for k in task.cve_keywords]
+        named = [k for k in keywords if _words(k) and _words(k) <= _words(target)]
+        return list(dict.fromkeys(named))[:_MAX_QUERIES_PER_TASK]
     queries = [q for q in task.search_queries if q.strip()]
     if not queries:
         return [task.description]
     return queries[:_MAX_QUERIES_PER_TASK]
-
-
-def _fits_the_target(keyword: str, target: str) -> bool:
-    words = _words(keyword)
-    return bool(words & _AI_WORDS or (words - _GENERAL_FLAW_WORDS) & _words(target))
 
 
 def _words(text: str) -> set[str]:

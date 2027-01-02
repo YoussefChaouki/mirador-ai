@@ -19,7 +19,6 @@ from mirador.schemas.models import (
     DocumentPassage,
     DocumentQuote,
     Severity,
-    SourceType,
     SystemDocument,
     ThreatSurface,
 )
@@ -53,7 +52,6 @@ class _Harness:
         self.store = MagicMock()
         self.store.search = AsyncMock(return_value=[APPROVAL, PUBLIC])
         self.prompts: list[str] = []
-        self.correction = '{"contradicted": false}'
 
     async def run(
         self, *answers: str | Exception, rounds: int = MAX_SEARCH_ROUNDS
@@ -61,8 +59,6 @@ class _Harness:
         queue = list(answers)
 
         async def ainvoke(prompt: str, **_: Any) -> Any:
-            if "Find what the document contradicts" in prompt:
-                return MagicMock(content=self.correction)
             self.prompts.append(prompt)
             answer = queue.pop(0)
             if isinstance(answer, Exception):
@@ -175,95 +171,9 @@ async def test_a_missing_control_raises_the_severity(harness: _Harness) -> None:
     assert surface.document_check.missing == ["rate limits"]
 
 
-RATE = "Every refund needs the approval of an employee"
-
-
-def _correction(quote: str = RATE, effect: str = "lowers") -> str:
-    return json.dumps(
-        {
-            "contradicted": True,
-            "facts": [{"passage": "P1", "quote": quote, "effect": effect}],
-            "name": "Refund fraud by an employee",
-            "description": "An employee who approves refunds could be deceived by the chatbot.",
-            "attack_vectors": ["Deceive the employee"],
-        }
-    )
-
-
-async def test_what_the_document_contradicts_is_rewritten(harness: _Harness) -> None:
-    before = harness.surface
-    harness.correction = _correction()
-
-    surface = await harness.run(_conclude("critical"))
-
-    assert surface.name == "Refund fraud by an employee"
-    assert surface.attack_vectors == ["Deceive the employee"]
-    assert surface.name in harness.prompts[0]
-    assert before.description not in harness.prompts[0]
-    check = surface.document_check
-    assert check is not None
-    assert check.previous_text == f"{before.name}. {before.description}"
-    assert [q.quote for q in check.quotes] == [f"{RATE}."]
-
-
-async def test_a_contradicted_threat_cannot_become_more_severe(harness: _Harness) -> None:
-    harness.surface = harness.surface.model_copy(update={"severity": Severity.MEDIUM})
-    raises = ("P2", "open to anonymous visitors", "raises")
-    harness.correction = _correction()
-    assert (await harness.run(_conclude("high", raises))).severity is Severity.MEDIUM
-
-    harness.correction = _correction(effect="raises")
-    assert (await harness.run(_conclude("high", raises))).severity is Severity.HIGH
-
-
-@pytest.mark.parametrize("answer", [_correction("No one can use it"), "not json"])
-async def test_a_correction_needs_a_checked_quote(harness: _Harness, answer: str) -> None:
-    harness.correction = answer
-    surface = await harness.run(_conclude("critical"))
-    assert surface.name == harness.surface.name
-    assert surface.document_check is not None
-    assert surface.document_check.previous_text is None
-
-
-async def test_an_assumed_product_is_removed_with_its_flaws(harness: _Harness) -> None:
-    """Nobody said that the system uses Poppler: its CVEs prove nothing here."""
-    poppler = harness.surface.evidence[0].model_copy(
-        update={"source_type": SourceType.NVD, "summary": "Poppler allocates too much memory."}
-    )
-    other = harness.surface.evidence[0].model_copy(update={"source_type": SourceType.ATLAS})
-    harness.surface = harness.surface.model_copy(
-        update={
-            "description": "A crafted file exhausts the memory of Poppler.",
-            "mitigations": ["Update Poppler"],
-            "evidence": [poppler, other],
-        }
-    )
-    answer = {
-        "contradicted": False,
-        "assumed": ["Poppler"],
-        "name": "Crafted files exhaust the server",
-        "description": "A crafted file exhausts the component that reads the files.",
-        "attack_vectors": ["Send a crafted file"],
-        "mitigations": ["Limit the memory of this component"],
-    }
-    harness.correction = json.dumps(answer)
-    surface = await harness.run(_conclude("critical"))
-    assert surface.name == answer["name"]
-    assert surface.evidence == [other]
-    assert surface.mitigations == answer["mitigations"]
-
-    harness.correction = json.dumps({**answer, "mitigations": ["Update Poppler"]})
-    assert (await harness.run(_conclude("critical"))).name == harness.surface.name
-
-    harness.state["target_description"] = "A chatbot that reads files with Poppler."
-    harness.correction = json.dumps(answer)
-    assert (await harness.run(_conclude("critical"))).name == harness.surface.name
-
-
 async def test_a_quote_is_not_shown_in_both_directions(harness: _Harness) -> None:
-    harness.correction = _correction()
     raises = ("P1", "needs the approval of an employee", "raises")
-    surface = await harness.run(_conclude("critical", raises))
+    surface = await harness.run(_conclude("critical", LOWERS, raises))
     assert surface.document_check is not None
     assert [q.effect for q in surface.document_check.quotes] == ["lowers"]
 
@@ -351,9 +261,7 @@ def _weakness(quote: str, effect: str = "raises") -> str:
     )
 
 
-async def _discover(
-    harness: _Harness, sample_threat_report: Any, answer: str, shown: bool = True
-) -> AgentState:
+async def _discover(harness: _Harness, sample_threat_report: Any, answer: str) -> AgentState:
     """The threat covers LLM01, and only LLM10 gets ``answer``."""
     harness.store.search.return_value = [HTML]
     surface = harness.surface.model_copy(update={"owasp_category": "LLM01"})
@@ -366,8 +274,6 @@ async def _discover(
     )
 
     async def ainvoke(prompt: str, **_: Any) -> Any:
-        if "Check that the quotes show it" in prompt:
-            return MagicMock(content=json.dumps({"shown": shown}))
         if "Category: " not in prompt:
             return MagicMock(content=_conclude("critical"))
         found = "Category: Improper Output Handling" in prompt
@@ -412,20 +318,7 @@ async def test_a_threat_without_a_checked_quote_is_not_added(
     assert len(out["threat_surfaces"]) == 1
     assert out["critic_report"] is not None
     assert out["critic_report"].overall_score == 0.5
-
-
-async def test_a_threat_its_quotes_do_not_show_is_refused(
-    harness: _Harness, sample_threat_report: Callable[..., Any]
-) -> None:
-    """The report once said that describing the extraction revealed it to attackers."""
-    answer = _weakness("inserted in the page as raw")
-    out = await _discover(harness, sample_threat_report, answer, shown=False)
-    assert len(out["threat_surfaces"]) == 1
-    assert out["critic_report"] is not None
-    assert out["critic_report"].gaps == [
-        "LLM10 (Improper Output Handling): no weakness found in the document",
-        "No CVE was found",
-    ]
+    assert out["critic_report"].gaps[0].startswith("LLM10")
 
 
 def _checked(name: str, severity: Severity, *quotes: str) -> ThreatSurface:

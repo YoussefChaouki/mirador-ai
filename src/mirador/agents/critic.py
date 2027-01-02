@@ -32,6 +32,7 @@ import json
 from typing import Any, cast
 
 from mirador.agents.base import AgentBase
+from mirador.agents.facts import describe_system
 from mirador.exceptions import AgentError
 from mirador.observability.langfuse import get_langfuse_handler
 from mirador.observability.usage import usage_counter
@@ -74,7 +75,7 @@ class CriticAgent(AgentBase):
 
         callbacks = self._callbacks(state)
         applicable = await self._select_applicable_categories(
-            state["target_description"],
+            describe_system(state),
             callbacks=callbacks,
             iteration=state["iteration_count"],
         )
@@ -183,7 +184,7 @@ class CriticAgent(AgentBase):
         callbacks: list[Any],
     ) -> CriticReport:
         prompt = _eval_prompt(
-            target=state["target_description"],
+            target=describe_system(state),
             surfaces=state["threat_surfaces"],
             applicable=applicable,
         )

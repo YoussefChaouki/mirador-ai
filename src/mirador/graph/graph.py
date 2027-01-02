@@ -9,6 +9,7 @@ from langchain_core.messages import HumanMessage
 
 from mirador.agents.analyst import AnalystAgent
 from mirador.agents.critic import CriticAgent
+from mirador.agents.mapper import MapperAgent
 from mirador.agents.planner import PlannerAgent
 from mirador.agents.reader import ReaderAgent
 from mirador.agents.researcher import ResearcherAgent
@@ -45,8 +46,9 @@ def build_graph(
             to no-op behaviour and no ``ThreatReportSummary`` is written.
         use_episodic: Set to ``False`` to neither read nor write past runs,
             so that repeated evaluation runs stay independent.
-        read_document: Add the Reader, which checks each threat against the
-            document in the state. Needs ``pg_pool``.
+        read_document: Add the Mapper, which reads the document in the state
+            before any threat is written, and the Reader, which checks each
+            threat against it. Needs ``pg_pool``.
 
     Returns:
         Compiled StateGraph ready for ainvoke.
@@ -74,7 +76,6 @@ def build_graph(
     graph.add_node("critic", critic.run)
     graph.add_node("writer", writer.run)
 
-    graph.set_entry_point("planner")
     graph.add_edge("planner", "researcher")
     graph.add_edge("researcher", "analyst")
     graph.add_edge("analyst", "critic")
@@ -87,8 +88,13 @@ def build_graph(
         if pg_pool is None or embed_fn is None:
             raise AgentError("Reading a document requires the database")
         reader = ReaderAgent(store=DocumentStore(pool=pg_pool), embed_fn=embed_fn)
+        graph.add_node("mapper", MapperAgent(store=DocumentStore(pool=pg_pool)).run)
+        graph.set_entry_point("mapper")
+        graph.add_edge("mapper", "planner")
         graph.add_node("reader", reader.run)
         graph.add_edge("reader", "writer")
+    else:
+        graph.set_entry_point("planner")
     graph.add_edge("writer", END)
 
     return graph.compile(checkpointer=checkpointer)

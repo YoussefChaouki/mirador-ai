@@ -51,21 +51,16 @@ def pipeline(
     passage = DocumentPassage(id=1, page=2, content="Only signed-in staff reach the service.")
     monkeypatch.setattr(graph_module.DocumentStore, "search", AsyncMock(return_value=[passage]))
     monkeypatch.setattr(graph_module, "get_openai_embed_fn", lambda: AsyncMock(return_value=[0.0]))
-    conclusion = {
-        "action": "conclude",
-        "severity": "medium",
-        "reasoning": "Staff only.",
-        "facts": [{"passage": "P1", "quote": passage.content, "effect": "lowers"}],
-    }
-
-    async def answer(prompt: str, **_: Any) -> Any:
-        if "Find what the document contradicts" in prompt:
-            return MagicMock(content='{"contradicted": false}')
-        if "how severe ONE threat" in prompt:
-            return MagicMock(content=json.dumps(conclusion))
-        return MagicMock(content='{"found": false}')
-
-    llm = MagicMock(ainvoke=answer)
+    answers = [
+        {
+            "action": "conclude",
+            "severity": "medium",
+            "reasoning": "Staff only.",
+            "facts": [{"passage": "P1", "quote": passage.content, "effect": "lowers"}],
+        },
+    ]
+    llm = MagicMock()
+    llm.ainvoke = AsyncMock(side_effect=[MagicMock(content=json.dumps(a)) for a in answers])
     monkeypatch.setattr(graph_module.ReaderAgent, "_get_llm", staticmethod(lambda: llm))
     return {"pool": MagicMock(), "surface": surface}
 
