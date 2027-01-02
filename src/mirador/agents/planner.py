@@ -152,14 +152,14 @@ class PlannerAgent(AgentBase):
             "Each task must include 1-2 cve_keywords for NVD, of 1 to 3 words each. "
             "NVD only returns a CVE whose description holds every word: name a "
             "product that the target description mentions, or a flaw or component "
-            "specific to AI systems. Never a general flaw such as 'SQL injection': "
-            "thousands of unrelated products have it.\n\n"
+            "specific to AI systems. Never a general flaw such as 'SQL injection', "
+            "and never a library that the description does not name.\n\n"
             "Return ONLY a JSON array of objects with keys: description, "
             "focus_area, priority, search_queries, cve_keywords. Do not wrap in markdown.\n"
             'Example item: {"description": "Investigate prompt-injection '
             'attacks against the RAG retrieval layer.", "focus_area": '
             '"injection", "priority": "high", "search_queries": '
-            '["prompt injection RAG"], "cve_keywords": ["LangChain", "prompt injection"]}'
+            '["prompt injection RAG"], "cve_keywords": ["prompt injection"]}'
         )
 
 

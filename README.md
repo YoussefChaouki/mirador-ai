@@ -119,9 +119,10 @@ times, and it is the one in use.
 All these documents are fictional. The rule that decided between the two was written before the
 long test.
 
-These measurements predate a step added on 2026-12-31: before the severity, the Reader now corrects
-what the document contradicts in the threat itself, such as an "unauthenticated" access that the
-document puts behind a sign-in. Its effect on the table above is not measured yet.
+These measurements, and the 24 weaknesses below, predate two steps added since. Before the severity,
+the Reader now corrects what the document does not support in the threat itself, such as an
+"unauthenticated" access that the document puts behind a sign-in. A second reading also checks that
+the quotes show each weakness it found. Their effect is not measured yet.
 
 From the document alone, the Reader also finds 24 of the 27 weaknesses planted in it.
 

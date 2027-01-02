@@ -49,6 +49,12 @@ _GENERAL_FLAW_WORDS = frozenset(
     "traversal unauthenticated unauthorized upload validation vulnerability xss".split()
 )
 
+# Any of these makes a search about AI systems, whatever product the CVE is about.
+_AI_WORDS = frozenset(
+    "agent agents ai assistant chatbot embedding embeddings generative jailbreak llm llms mcp "
+    "model models prompt prompts rag retrieval vector".split()
+)
+
 # Findings rated in one LLM call. One call per finding took 15 of the 16 minutes
 # of the first live run on Azure.
 _SCORING_BATCH = 15
@@ -108,7 +114,9 @@ class ResearcherAgent(AgentBase):
             client = self._mcp_client or MCPClient()
             owns_client = self._mcp_client is None
             try:
-                raw_findings = await self._gather_findings(tasks, client)
+                raw_findings = await self._gather_findings(
+                    tasks, client, state["target_description"]
+                )
             finally:
                 if owns_client:
                     await client.aclose()
@@ -173,12 +181,13 @@ class ResearcherAgent(AgentBase):
         self,
         tasks: list[ResearchTask],
         client: MCPClient,
+        target: str,
     ) -> list[FindingResult]:
         coros = [
             self._call_one(client, task, source_type, query)
             for task in tasks
             for source_type in _MCP_TOOLS
-            for query in _queries_for(task, source_type)
+            for query in _queries_for(task, source_type, target)
         ]
         batches = await asyncio.gather(*coros)
         return [finding for batch in batches for finding in batch]
@@ -454,10 +463,11 @@ class ResearcherAgent(AgentBase):
         target = f"The system under study: {state['target_description']}\n" if state else ""
         return (
             f"{target}"
-            "An 'nvd' document is a flaw of one product. It is relevant only if this system "
-            "could use that product or one with the same role, or if the flaw is specific to "
-            "AI systems. Sharing only the type of flaw, as a forum or a website plugin with "
-            "an SQL injection does, is worth 0.2 at most.\n"
+            "An 'nvd' document is a flaw of one product. It is relevant only if the system "
+            "description names that product, or if the flaw itself abuses a model, a prompt, an "
+            "AI agent or a vector store. Otherwise it is worth 0.2 at most: a library that could "
+            "do the same job, a product that merely has an AI feature, or the same type of flaw "
+            "in another product prove nothing about this system.\n"
         )
 
     def _scoring_config(self, task: ResearchTask, step: str) -> dict[str, Any]:
@@ -499,7 +509,7 @@ def _merge_into_plan(
     return plan
 
 
-def _queries_for(task: ResearchTask, source_type: SourceType) -> list[str]:
+def _queries_for(task: ResearchTask, source_type: SourceType, target: str) -> list[str]:
     """Every search query the Planner attached to ``task`` (capped).
 
     The plan schema allows 1-3 queries per task; previously only the
@@ -507,13 +517,14 @@ def _queries_for(task: ResearchTask, source_type: SourceType) -> list[str]:
     coverage. Falls back to the task description when no queries exist.
 
     NVD only returns a CVE whose description holds every word, so it gets the
-    short ``cve_keywords`` when there are some, minus those that only name a
-    general flaw.
+    short ``cve_keywords`` when there are some. Those that name a general flaw,
+    or a library that ``target`` does not mention, would bring flaws of products
+    the system may not have.
     """
     if source_type == SourceType.NVD:
         keywords = [" ".join(k.split()[:_MAX_CVE_WORDS]) for k in task.cve_keywords if k.strip()]
         if keywords:
-            precise = [k for k in keywords if not _names_only_a_general_flaw(k)]
+            precise = [k for k in keywords if _fits_the_target(k, target)]
             return list(dict.fromkeys(precise))[:_MAX_QUERIES_PER_TASK]
     queries = [q for q in task.search_queries if q.strip()]
     if not queries:
@@ -521,8 +532,13 @@ def _queries_for(task: ResearchTask, source_type: SourceType) -> list[str]:
     return queries[:_MAX_QUERIES_PER_TASK]
 
 
-def _names_only_a_general_flaw(keyword: str) -> bool:
-    return set(re.findall(r"[a-z0-9]+", keyword.lower())) <= _GENERAL_FLAW_WORDS
+def _fits_the_target(keyword: str, target: str) -> bool:
+    words = _words(keyword)
+    return bool(words & _AI_WORDS or (words - _GENERAL_FLAW_WORDS) & _words(target))
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
 
 
 def _cosine(a: list[float], b: list[float]) -> float:

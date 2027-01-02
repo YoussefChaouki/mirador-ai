@@ -153,7 +153,7 @@ def document_verdict(surface: ThreatSurface, check: DocumentCheck) -> str:
         else f"Severity kept at {after.value}."
     )
     rewritten = (
-        "The document contradicted the first version of this threat, which was rewritten. "
+        "The document did not support the first version of this threat, which was rewritten. "
         f"It said: “{check.previous_text}”"
         if check.previous_text
         else ""

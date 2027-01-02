@@ -70,6 +70,20 @@ citation vérifiée, l'ancien texte reste visible dans le rapport, et une menace
 ainsi ne peut plus monter. Cela coûte un appel au modèle par menace. L'effet sur l'évaluation publiée
 n'est pas encore mesuré.
 
+## Ajout du 2 janvier 2027 : ce qu'un deuxième rapport réel a montré
+
+- **Deux vérifications perdues.** Le modèle a refusé deux fois l'étape facultative qui relit la liste
+  des points manquants (erreur 400 sans raison), et toute la vérification était abandonnée. Une étape
+  facultative ne peut plus faire échouer le reste, et le second essai change la demande.
+- **Des bibliothèques supposées.** Un nom de produit que ni l'utilisateur ni le document ne donne est
+  retiré de la menace, avec ses CVE. C'est la seule correction sans citation : le code vérifie que le
+  nom est absent des deux textes et de la nouvelle version.
+- **Une fausse découverte.** Le Reader avait pris une phrase du document pour une fuite vers les
+  attaquants. Une seconde lecture, qui ne voit que les citations, doit maintenant confirmer. Elle peut
+  aussi écarter une vraie faiblesse : ce n'est pas encore mesuré.
+- **Un tour de recherche moins bon que le précédent** remplaçait ses menaces. Le Critic garde le
+  meilleur des deux.
+
 ## Limites
 
 - Le premier filtre repose sur des expressions, en français et en anglais. Une phrase tournée

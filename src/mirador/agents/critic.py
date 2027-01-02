@@ -89,7 +89,28 @@ class CriticAgent(AgentBase):
             applicable=applicable,
         )
         report = self._apply_guardrails(report, state)
-        return cast(AgentState, {**state, "critic_report": report})
+        surfaces = state["threat_surfaces"]
+        previous, reviewed = state["critic_report"], state.get("reviewed_surfaces")
+        if previous and reviewed and report.overall_score < previous.overall_score:
+            # More research can also lose threats. Keep the better pass.
+            self._logger.info(
+                "critic_kept_previous_pass",
+                score=report.overall_score,
+                previous_score=previous.overall_score,
+            )
+            surfaces = reviewed
+            report = previous.model_copy(
+                update={"recommendation": Recommendation.APPROVE, "re_research_tasks": []}
+            )
+        return cast(
+            AgentState,
+            {
+                **state,
+                "threat_surfaces": surfaces,
+                "critic_report": report,
+                "reviewed_surfaces": surfaces,
+            },
+        )
 
     # ----- Langfuse ---------------------------------------------------------
 
@@ -338,8 +359,22 @@ def covered_categories(surfaces: list[ThreatSurface]) -> set[str]:
     return out
 
 
-def count_new_threats(report: CriticReport, found: list[ThreatSurface]) -> CriticReport:
-    """Update coverage and gaps with the threats the Reader added."""
+def count_new_threats(
+    report: CriticReport, found: list[ThreatSurface], clear: set[str]
+) -> CriticReport:
+    """Update coverage and gaps with what the Reader found.
+
+    ``clear`` holds the categories for which the document shows no weakness: a
+    gap that was looked into is not the same as one that nobody looked at.
+    """
+    gaps = []
+    for gap in report.gaps:
+        named = owasp_codes(gap)
+        if len(named) == 1 and named[0] in clear:
+            name = OWASP_LLM_TOP10[named[0]].name
+            gap = f"{named[0]} ({name}): no weakness found in the document"
+        gaps.append(gap)
+    report = report.model_copy(update={"gaps": gaps})
     new = covered_categories(found)
     if not new or not report.applicable_categories:
         return report

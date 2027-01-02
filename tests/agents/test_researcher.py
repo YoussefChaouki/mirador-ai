@@ -592,14 +592,14 @@ async def test_nvd_gets_the_short_keywords() -> None:
         focus_area=FocusArea.INJECTION,
         priority=Priority.HIGH,
         search_queries=["indirect prompt injection through retrieved documents"],
-        cve_keywords=["LangChain", "prompt injection in agents", " ", "SQL injection"],
+        cve_keywords=["pgvector", "prompt injection in agents", " ", "SQL injection", "Poppler"],
     )
     fake = FakeMCPClient(responses=_all_three_responses())
 
     await ResearcherAgent(mcp_client=fake, scoring_fn=_fixed_score).run(_state(plan=[task]))
 
     assert {kw["keyword"] for _, _, kw in fake.calls if "keyword" in kw} == {
-        "LangChain",
+        "pgvector",
         "prompt injection in",
     }
     assert {kw["query"] for _, _, kw in fake.calls if "query" in kw} == set(task.search_queries)

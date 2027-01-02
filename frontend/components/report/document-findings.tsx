@@ -45,7 +45,7 @@ export function DocumentFindings({
         )}
         {check.previous_text && (
           <p className="mt-2 leading-snug">
-            Your document contradicted the first version of this threat, which was rewritten. It
+            Your document did not support the first version of this threat, which was rewritten. It
             said: “{check.previous_text}”
           </p>
         )}

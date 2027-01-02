@@ -239,6 +239,34 @@ async def test_the_loop_continues_only_while_coverage_improves(
     assert report.recommendation == expected
 
 
+async def test_a_worse_pass_does_not_replace_a_better_one() -> None:
+    """A live run went from 0.5 to 0.33 and lost two categories on the way."""
+    llm = _FakeLLM(
+        [
+            json.dumps(["LLM01", "LLM04", "LLM06"]),
+            _critic_payload(score=0.33, recommendation=Recommendation.APPROVE),
+        ]
+    )
+    better = [_surface(), _surface(name="Poisoned package", owasp="LLM04")]
+    state = _state(iteration_count=3)
+    state["reviewed_surfaces"] = better
+    state["critic_report"] = CriticReport(
+        overall_score=0.6667,
+        gaps=["LLM06 not covered"],
+        recommendation=Recommendation.RE_RESEARCH,
+        re_research_tasks=[_re_research_task(FocusArea.DENIAL_OF_SERVICE)],
+    )
+
+    out = await CriticAgent(llm=llm).run(state)
+
+    assert out["threat_surfaces"] == better
+    report = out["critic_report"]
+    assert report is not None
+    assert report.overall_score == 0.6667
+    assert report.recommendation == Recommendation.APPROVE
+    assert report.re_research_tasks == []
+
+
 async def test_force_approve_when_llm_returns_inconsistent_high_score() -> None:
     """LLM contradicts itself (score=0.9 but says RE_RESEARCH) — guardrail wins."""
     llm = _FakeLLM(
