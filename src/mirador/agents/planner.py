@@ -151,7 +151,9 @@ class PlannerAgent(AgentBase):
             "will issue against arXiv and MITRE ATLAS.\n"
             "Each task must include 1-2 cve_keywords for NVD, of 1 to 3 words each. "
             "NVD only returns a CVE whose description holds every word: name a "
-            "product of the target, a library or a type of flaw.\n\n"
+            "product that the target description mentions, or a flaw or component "
+            "specific to AI systems. Never a general flaw such as 'SQL injection': "
+            "thousands of unrelated products have it.\n\n"
             "Return ONLY a JSON array of objects with keys: description, "
             "focus_area, priority, search_queries, cve_keywords. Do not wrap in markdown.\n"
             'Example item: {"description": "Investigate prompt-injection '

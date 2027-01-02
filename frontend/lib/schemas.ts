@@ -51,6 +51,7 @@ export type SystemDocument = z.infer<typeof SystemDocument>;
 export const DocumentCheck = z.object({
   status: z.enum(["documented", "not_documented", "failed"]),
   previous_severity: SeverityEnum,
+  previous_text: z.string().nullable().optional(),
   reasoning: z.string().nullable().optional(),
   quotes: z
     .array(

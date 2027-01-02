@@ -145,6 +145,9 @@ class DocumentCheck(BaseModel):
 
     status: DocumentCheckStatus
     previous_severity: Severity
+    previous_text: str | None = Field(
+        default=None, description="Name and description that the document contradicted."
+    )
     reasoning: str | None = None
     quotes: list[DocumentQuote] = Field(default_factory=list)
     missing: list[str] = Field(

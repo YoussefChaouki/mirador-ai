@@ -51,7 +51,8 @@ _TOP_FINDINGS_FOR_EMBED = 5
 _FINDING_SUMMARY_CHARS = 300
 _PATTERN_TEXT_CHARS = 300
 # Caps the findings block in the synthesis prompt — beyond this the extra
-# low-relevance items dilute the context without adding signal.
+# low-relevance items dilute the context without adding signal. The report cites
+# the same ones: a source the model did not read supports nothing.
 _MAX_FINDINGS_IN_PROMPT = 12
 
 # Severity ordering used by the evidence-quality downgrade.
@@ -295,8 +296,7 @@ class AnalystAgent(AgentBase):
         # objects (strongest first) so the schema's require_evidence
         # validator always passes and report readers see the best citations
         # at the top.
-        ranked = sorted(findings, key=lambda f: f.relevance_score, reverse=True)
-        payload["evidence"] = [f.model_dump() for f in ranked]
+        payload["evidence"] = [f.model_dump() for f in _strongest(findings)]
 
         # Deterministic OWASP fallback — GPT-4o reads infra-style threats
         # (SQL injection, endpoint flooding) as outside the OWASP *LLM*
@@ -341,12 +341,9 @@ class AnalystAgent(AgentBase):
         severities = ", ".join(s.value for s in Severity)
         # Strongest evidence first; cap so weak tail findings don't dilute
         # the synthesis context.
-        top_findings = sorted(findings, key=lambda f: f.relevance_score, reverse=True)[
-            :_MAX_FINDINGS_IN_PROMPT
-        ]
         findings_block = "\n".join(
             f"- [{f.source_type.value}] {f.title} :: {f.summary[:_FINDING_SUMMARY_CHARS]}"
-            for f in top_findings
+            for f in _strongest(findings)
         )
         if patterns:
             patterns_block = "\n".join(
@@ -372,7 +369,10 @@ class AnalystAgent(AgentBase):
             "this focus area AGAINST THE TARGET ARCHITECTURE ABOVE.\n"
             "Ground the description, attack_vectors and mitigations in the "
             "target's actual components and trust boundaries (auth model, "
-            "ingestion paths, exposed services) — not in generic advice.\n"
+            "ingestion paths, exposed services) — not in generic advice. "
+            "A finding about a product shows what can go wrong, not what the target "
+            "runs: never say that the target uses a product its description does not "
+            "name, or that it lacks a control its description does not mention.\n"
             f"Severity must be one of: {severities}. Calibrate it against the "
             "rubric above using the target's trust boundaries — do NOT "
             "default to HIGH. If the evidence does not demonstrate impact at "
@@ -446,6 +446,11 @@ Example 3 — MEDIUM
 
 
 # --- helpers ---------------------------------------------------------------
+
+
+def _strongest(findings: list[FindingResult]) -> list[FindingResult]:
+    ranked = sorted(findings, key=lambda f: f.relevance_score, reverse=True)
+    return ranked[:_MAX_FINDINGS_IN_PROMPT]
 
 
 def _owasp_hint(focus_area: FocusArea) -> str:

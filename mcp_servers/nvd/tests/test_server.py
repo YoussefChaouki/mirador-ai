@@ -157,6 +157,21 @@ async def test_search_cves_keeps_the_most_recent(fast_client: NVDClient) -> None
     assert [c["cve_id"] for c in json.loads(raw)] == ["CVE-2024-67890"]
 
 
+async def test_a_common_keyword_reads_the_last_page(fast_client: NVDClient) -> None:
+    """NVD lists the oldest first: page one of a common keyword stops in 2006."""
+    starts: list[str | None] = []
+
+    def hook(request: httpx.Request) -> httpx.Response:
+        starts.append(request.url.params.get("startIndex"))
+        return httpx.Response(200, json={**SEARCH_RESPONSE, "totalResults": 19000})
+
+    with respx.mock(assert_all_called=False) as router:
+        router.get(NVD_BASE_URL).mock(side_effect=hook)
+        await search_cves(keyword="wordpress")
+
+    assert starts == [None, "17000"]
+
+
 async def test_search_cves_with_severity_filter_passes_param(
     fast_client: NVDClient,
 ) -> None:

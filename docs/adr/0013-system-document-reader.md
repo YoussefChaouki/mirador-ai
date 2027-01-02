@@ -59,6 +59,17 @@ plus souvent. Il la cite dans 56 % des cas dispersés, contre 89 % pour une rech
 s'arrêtait dès qu'il avait trouvé la règle générale, sans chercher l'exception
 ([EVAL_LONG_DOCUMENT](../EVAL_LONG_DOCUMENT.md)).
 
+## Ajout du 31 décembre 2026 : corriger la menace avant de la noter
+
+Sur un rapport réel, une menace écrite avant la lecture du document parlait d'une API « sans
+authentification ni limite ». Le document disait le contraire, le Reader citait même la limite de 60
+requêtes par heure, et la gravité montait quand même. Le modèle suivait le texte de la menace.
+
+Un appel séparé cherche donc d'abord ce que le document contredit, et réécrit la menace. Il faut une
+citation vérifiée, l'ancien texte reste visible dans le rapport, et une menace que le document limite
+ainsi ne peut plus monter. Cela coûte un appel au modèle par menace. L'effet sur l'évaluation publiée
+n'est pas encore mesuré.
+
 ## Limites
 
 - Le premier filtre repose sur des expressions, en français et en anglais. Une phrase tournée

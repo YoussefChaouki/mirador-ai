@@ -43,6 +43,12 @@ export function DocumentFindings({
             {check.reasoning}
           </p>
         )}
+        {check.previous_text && (
+          <p className="mt-2 leading-snug">
+            Your document contradicted the first version of this threat, which was rewritten. It
+            said: “{check.previous_text}”
+          </p>
+        )}
       </div>
 
       {check.quotes.map((quote, i) => (

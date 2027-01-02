@@ -152,7 +152,13 @@ def document_verdict(surface: ThreatSurface, check: DocumentCheck) -> str:
         if after is not before
         else f"Severity kept at {after.value}."
     )
-    return f"{change} {check.reasoning or ''}".strip()
+    rewritten = (
+        "The document contradicted the first version of this threat, which was rewritten. "
+        f"It said: “{check.previous_text}”"
+        if check.previous_text
+        else ""
+    )
+    return " ".join(part for part in (change, check.reasoning, rewritten) if part)
 
 
 def _bullets(doc: WordDocument, items: list[str]) -> None:

@@ -592,7 +592,7 @@ async def test_nvd_gets_the_short_keywords() -> None:
         focus_area=FocusArea.INJECTION,
         priority=Priority.HIGH,
         search_queries=["indirect prompt injection through retrieved documents"],
-        cve_keywords=["LangChain", "remote code execution in agents", " "],
+        cve_keywords=["LangChain", "prompt injection in agents", " ", "SQL injection"],
     )
     fake = FakeMCPClient(responses=_all_three_responses())
 
@@ -600,7 +600,7 @@ async def test_nvd_gets_the_short_keywords() -> None:
 
     assert {kw["keyword"] for _, _, kw in fake.calls if "keyword" in kw} == {
         "LangChain",
-        "remote code execution",
+        "prompt injection in",
     }
     assert {kw["query"] for _, _, kw in fake.calls if "query" in kw} == set(task.search_queries)
 
@@ -737,6 +737,24 @@ async def test_findings_are_scored_in_batches_and_duplicates_once(
     assert len(scored) == 20
     assert {f.relevance_score for f in scored} == {0.9}
     assert len(llm.prompts) == 2  # 20 documents, 15 per call
+
+
+async def test_scoring_knows_the_system_under_study(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without it, an SQL injection in a 2006 forum scored 0.95 for an AI assistant."""
+    prompts: list[str] = []
+
+    class _Llm:
+        async def ainvoke(self, prompt: str, **_: Any) -> Any:
+            prompts.append(prompt)
+            return "{}" if prompt.startswith("Rate") else "0.8"
+
+    agent = ResearcherAgent(mcp_client=FakeMCPClient(responses=_all_three_responses()))
+    monkeypatch.setattr(agent, "_get_llm", _Llm)
+    state = _state(plan=[_make_task(FocusArea.INJECTION)])
+    await agent.run(state)
+
+    assert len({p.split()[0] for p in prompts}) == 2  # in a batch, then one by one
+    assert all(state["target_description"] in p and "0.2 at most" in p for p in prompts)
 
 
 @pytest.mark.parametrize("reply", ["no idea", '{"1": 0.9}', '{"1": 0.9, "2": "high"}'])
