@@ -50,9 +50,13 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
             )}
           </div>
         </div>
-        <div className="shell mt-4">
-          <ReportHorizon threats={horizon} />
-        </div>
+        {horizon.length > 0 ? (
+          <div className="shell mt-4">
+            <ReportHorizon threats={horizon} />
+          </div>
+        ) : (
+          <div className="h-8" />
+        )}
       </header>
       <div className="bg-ink pb-6 pt-4 text-white">
         <div className="shell">
@@ -71,16 +75,17 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
             </ol>
           )}
           <p className="text-lg font-bold">
-            {report.surface_count} {report.surface_count === 1 ? "threat" : "threats"}:{" "}
-            {describeBreakdown(report.severity_breakdown)}
+            {report.surface_count === 0
+              ? "No threat"
+              : `${report.surface_count} ${report.surface_count === 1 ? "threat" : "threats"}: ${describeBreakdown(report.severity_breakdown)}`}
           </p>
-          <p className="text-[0.9375rem] text-white/85">
+          {report.surface_count > 0 && <p className="text-[0.9375rem] text-white/85">
             One summit per threat, from the most severe to the least. The higher the summit, the
             more severe the threat.{full && <span className="print:hidden"> Select one to read about it.</span>}
-          </p>
+          </p>}
         </div>
       </div>
-      {full && <Trail names={threats.map((t) => t.name)} />}
+      {threats.length > 0 && <Trail names={threats.map((t) => t.name)} />}
 
       <div className="shell grid gap-x-20 gap-y-12 pt-12 lg:grid-cols-[1fr_270px] print:block">
         <section>
@@ -112,7 +117,7 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
         </section>
 
         <aside className="space-y-8 print:mt-10 print:grid print:grid-cols-3 print:gap-x-10 print:space-y-0 print:break-inside-avoid">
-          {typeof report.overall_critic_score === "number" &&
+          {report.surface_count > 0 && typeof report.overall_critic_score === "number" &&
             (full?.document && full.critic_report.applicable_categories.length === 0 ? (
               <DocumentCoverage score={report.overall_critic_score} />
             ) : (

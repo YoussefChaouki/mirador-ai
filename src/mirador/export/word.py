@@ -55,7 +55,7 @@ def report_to_word(report: ThreatReport) -> bytes:
     date = f"{report.created_at.day} {report.created_at:%B %Y}"
     doc.add_paragraph(
         f"{date}. {len(surfaces)} {'threat' if len(surfaces) == 1 else 'threats'}. "
-        f"{_coverage(report)}"
+        f"{_coverage(report)}".rstrip()
     )
     applicable = report.critic_report.applicable_categories
     left_out = [c.name for c in OWASP_LLM_TOP10.values() if c.code not in applicable]
@@ -80,6 +80,8 @@ def report_to_word(report: ThreatReport) -> bytes:
 
 def _coverage(report: ThreatReport) -> str:
     critic = report.critic_report
+    if not report.threat_surfaces:
+        return ""
     share = f"{int(critic.overall_score * 100 + 0.5)}%"
     if report.document and not critic.applicable_categories:
         return f"{share} of the weak points noted in the document are behind a threat."
