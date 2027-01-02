@@ -7,14 +7,16 @@ on three test systems, 25 of 44 threats rested on nothing the document says.
 Here the facts come first. The model lists the weaknesses they show, as many as
 there are, and names the facts behind each one. Code drops a threat that names
 none, then asks once more about the missing protections that no threat used.
-Last, the whole list is reviewed at once: a threat that the facts do not support
-is dropped, and two threats about one weakness become one. A dropped threat
+Last, the whole list is reviewed at once: a threat stays only when the review
+names the fact that shows its weakness, and two threats about one weakness
+become one. A dropped threat
 leaves its facts unused, and the Critic names those in the report.
 Research supports the threats; it no longer decides which ones exist.
 """
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import Any, Literal, cast
 
@@ -57,6 +59,7 @@ class _Draft(BaseModel):
 
 class _Verdict(BaseModel):
     threat: str
+    weakness: str | None
     verdict: Literal["keep", "unfounded", "duplicate"]
     same_as: str | None = None
     reason: str = ""
@@ -141,7 +144,8 @@ class ModelerAgent(AgentBase):
             return threats
         kept = dict(named)
         for v in verdicts:
-            if v.verdict == "keep" or v.threat not in kept:
+            shown = any(k in facts for k in re.findall(r"F\d+", v.weakness or ""))
+            if v.threat not in kept or (v.verdict == "keep" and shown):
                 continue
             if v.verdict == "duplicate":
                 # A twin that is itself gone would take the weakness with it.
@@ -190,7 +194,7 @@ class ModelerAgent(AgentBase):
                             effect=effect,
                         )
                         for f, effect in [
-                            *((f, DocumentEffect.RAISES) for f in shown),
+                            *((f, _exposure(f)) for f in shown),
                             *((f, _limit(f)) for f in limits if f not in shown),
                         ]
                     ],
@@ -199,6 +203,12 @@ class ModelerAgent(AgentBase):
         except ValidationError as exc:
             self._logger.warning("threat_unreadable", error=str(exc))
             return None
+
+
+def _exposure(fact: SystemFact) -> DocumentEffect:
+    """A protection never raises a threat on its own. The Reader can say otherwise."""
+    protection = fact.kind in (FactKind.CONTROL, FactKind.NOT_IN_PLACE)
+    return DocumentEffect.NEUTRAL if protection else DocumentEffect.RAISES
 
 
 def _limit(fact: SystemFact) -> DocumentEffect:
@@ -313,7 +323,9 @@ def _build_review(
     def quotes(threat: ThreatSurface) -> str:
         check = threat.document_check
         return " / ".join(
-            q.quote for q in (check.quotes if check else []) if q.effect is DocumentEffect.RAISES
+            q.quote
+            for q in (check.quotes if check else [])
+            if q.effect is not DocumentEffect.LOWERS
         )
 
     written = "\n\n".join(
@@ -334,16 +346,23 @@ def _build_review(
 
 
 _REVIEW_RULES = """\
-Give one verdict for each threat.
-- keep: the facts show the weakness itself, and no control in place stops the attack. A \
-control that only makes it harder is no reason to drop it. Keep it when you hesitate.
-- unfounded: the attack needs something that no fact states, for example a control that \
-fails, a reviewer who is fooled, a flaw in a product, or a change that is only discussed. A \
-threat that would fit any system, or that rests on the silence of the document, is unfounded \
-too.
+For each threat, first look for its weakness: the one fact that, read alone, shows an \
+exposure, an excessive right or a missing protection that the attack uses. These are not \
+weaknesses:
+- a protection or a limit in place, even an imperfect one;
+- the mere existence of a component, a user or a kind of data;
+- a feature that is only planned or discussed. A protection that is only planned is \
+missing today, and that is a weakness;
+- what the document does not say.
+
+Then give the verdict.
+- keep: you found that fact, and no control in place stops the attack. A control that only \
+makes it harder is no reason to drop it.
+- unfounded: you found no such fact, or the attack also needs something that no fact \
+states, for example a control that fails, a reviewer who is fooled or a flaw in a product.
 - duplicate: another threat describes the same weakness, and fixing one would fix both. \
 Keep the clearest and give its label in same_as.
 
 Return ONLY a JSON object:
-{"verdicts": [{"threat": "T1", "reason": "one short sentence", "verdict": \
-"keep|unfounded|duplicate", "same_as": null}]}"""
+{"verdicts": [{"threat": "T1", "weakness": "F1 or null", "reason": "one short sentence", \
+"verdict": "keep|unfounded|duplicate", "same_as": null}]}"""

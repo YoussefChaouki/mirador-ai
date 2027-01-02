@@ -429,8 +429,10 @@ def _apply(
 ) -> ThreatSurface:
     """Attach the check and move the severity when the quotes allow it."""
     before = surface.severity
-    if surface.document_check:  # the facts the threat was written from come first
-        quotes = [*surface.document_check.quotes, *quotes]
+    if surface.document_check:  # the exposures the threat was written from come first
+        modelled = surface.document_check.quotes
+        raising = [q for q in modelled if q.effect is DocumentEffect.RAISES]
+        quotes = [*raising, *quotes, *(q for q in modelled if q not in raising)]
     quotes = _without_overlap(quotes)
     after = _allowed_severity(before, turn.severity or before, quotes)
     check = DocumentCheck(
