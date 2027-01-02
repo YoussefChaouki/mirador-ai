@@ -62,7 +62,7 @@ async def run(cases: tuple[ReportCase, ...], out: Path, repeats: int) -> None:
                 path.write_text(report.model_dump_json(indent=1), encoding="utf-8")
                 print(
                     f"{path.name}: {len(report.threat_surfaces)} threats, "
-                    f"{report.metadata.total_tokens} tokens, {time.monotonic() - start:.0f} s",
+                    f"{report.metadata['total_tokens']} tokens, {time.monotonic() - start:.0f} s",
                     flush=True,
                 )
 
