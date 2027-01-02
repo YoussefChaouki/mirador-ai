@@ -18,7 +18,7 @@ et conclut.
 recherches et recommencer, trois tours au plus. Deux mesures l'ont écartée le 30 décembre (voir
 plus bas). Le code sait encore le faire (`max_search_rounds`), mais le réglage par défaut est un.
 
-**Il cherche aussi ce que l'analyse a manqué.** Pour chaque catégorie OWASP qu'aucune menace ne
+**Il cherche aussi ce que l'analyse a manqué** (remplacé, voir la révision). Pour chaque catégorie OWASP qu'aucune menace ne
 couvre, il regarde si le document montre une faiblesse. Elle devient une menace seulement avec une
 citation vérifiée. Ajouté le 30 décembre : la première analyse réelle avait manqué des réponses
 affichées en HTML brut, pourtant écrites dans le document.
@@ -59,30 +59,32 @@ plus souvent. Il la cite dans 56 % des cas dispersés, contre 89 % pour une rech
 s'arrêtait dès qu'il avait trouvé la règle générale, sans chercher l'exception
 ([EVAL_LONG_DOCUMENT](../EVAL_LONG_DOCUMENT.md)).
 
-## Ajout du 31 décembre 2026 : corriger la menace avant de la noter
+## Révision du 2 janvier 2027 : partir du document
 
-Sur un rapport réel, une menace écrite avant la lecture du document parlait d'une API « sans
-authentification ni limite ». Le document disait le contraire, le Reader citait même la limite de 60
-requêtes par heure, et la gravité montait quand même. Le modèle suivait le texte de la menace.
+Deux rapports réels ont montré des menaces inventées, répétées ou contraires au document. Corriger
+ces menaces une par une ajoutait des règles taillées pour un seul document. La cause était plus
+haut : les menaces étaient écrites avant la lecture, une par domaine de recherche. Relues à la main,
+25 sur 44 ne reposaient sur aucune faiblesse écrite.
 
-Un appel séparé cherche donc d'abord ce que le document contredit, et réécrit la menace. Il faut une
-citation vérifiée, l'ancien texte reste visible dans le rapport, et une menace que le document limite
-ainsi ne peut plus monter. Cela coûte un appel au modèle par menace. L'effet sur l'évaluation publiée
-n'est pas encore mesuré.
+Les méthodes établies décrivent d'abord le système. C'est maintenant l'ordre suivi :
 
-## Ajout du 2 janvier 2027 : ce qu'un deuxième rapport réel a montré
+1. le **Mapper** cite les faits utiles, et le code vérifie chaque citation ;
+2. le **Modeler** écrit les menaces à partir de ces faits, puis relit toute la liste. Une menace ne
+   reste que si la relecture nomme le fait qui montre la faiblesse ;
+3. le **Critic** mesure la part des manques du document qu'une menace utilise. Compter les catégories
+   OWASP demandait des menaces que le système n'a pas ;
+4. le **Reader** ne fait plus que vérifier la gravité. Sa recherche par catégorie est supprimée.
 
-- **Deux vérifications perdues.** Le modèle a refusé deux fois l'étape facultative qui relit la liste
-  des points manquants (erreur 400 sans raison), et toute la vérification était abandonnée. Une étape
-  facultative ne peut plus faire échouer le reste, et le second essai change la demande.
-- **Des bibliothèques supposées.** Un nom de produit que ni l'utilisateur ni le document ne donne est
-  retiré de la menace, avec ses CVE. C'est la seule correction sans citation : le code vérifie que le
-  nom est absent des deux textes et de la nouvelle version.
-- **Une fausse découverte.** Le Reader avait pris une phrase du document pour une fuite vers les
-  attaquants. Une seconde lecture, qui ne voit que les citations, doit maintenant confirmer. Elle peut
-  aussi écarter une vraie faiblesse : ce n'est pas encore mesuré.
-- **Un tour de recherche moins bon que le précédent** remplaçait ses menaces. Le Critic garde le
-  meilleur des deux.
+Un rapport peut être vide. Sans document, rien ne change.
+
+**Mesure**, sur trois documents gardés de côté et passés une seule fois
+([EVAL_REPORT](../EVAL_REPORT.md)) : 100 % des faiblesses connues trouvées contre 89 %, et 65 % des
+menaces liées à une vraie faiblesse contre 44 %, pour trois fois moins de tokens.
+
+**Ce que l'on perd.** Les points 2 et 4 de la protection ci-dessus ne valent plus que pour la
+gravité. Le document atteint maintenant d'autres agents, sous forme de citations présentées comme des
+données, et un texte piégé qui passe le premier filtre pourrait faire retirer une menace. Le rapport
+liste les manques qu'aucune menace n'utilise, ce qui peut le révéler. Ce risque n'est pas mesuré.
 
 ## Limites
 
@@ -90,14 +92,12 @@ n'est pas encore mesuré.
   autrement passe. L'évaluation contient un piège écrit pour cela.
 - Un texte invisible dans un PDF (blanc sur blanc) est lu comme le reste, sans être signalé.
 - Le document est cru sur parole : Mirador ne vérifie pas que la mesure décrite existe.
-- La recherche de menaces oubliées ne porte que sur les catégories OWASP sans menace, et en ajoute
-  une au plus par catégorie. Une faille secondaire dans une catégorie déjà couverte peut manquer :
-  sur un essai réel, des données jamais effacées de l'index vectoriel n'ont pas été relevées.
+- Un système bien protégé reçoit encore quelques menaces peu fondées, et environ une menace sur
+  quatre contient un énoncé que le document contredit.
 - Une exception qui contredit une règle peut être citée sans que la gravité suive. Un document plus
   long que 77 passages n'a pas été testé.
 - Deux analyses du même document ne donnent pas la même liste. Sur l'essai réel, des journaux que
   personne ne relit ont été relevés une fois sur deux.
-- Une menace trouvée est fondue dans une autre quand elles partagent l'essentiel de leurs citations.
 - Les PDF scannés sont refusés, faute de reconnaissance de caractères.
 - Les citations restent dans le rapport après l'effacement du document.
 - L'API n'a pas de connexion propre : l'accès est protégé par le frontend (ADR-0012).
@@ -107,4 +107,5 @@ n'est pas encore mesuré.
 - **Tout le document dans le prompt.** Simple, et valable pour deux pages. Mais le coût se paie à
   chaque menace et l'ordre caché atteint le modèle à coup sûr.
 - **Un agent qui choisit toutes ses recherches.** Essayé, mesuré, moins bon (voir Mesure).
-- **Donner le document à l'Analyst.** Un ordre caché aurait alors pu effacer des menaces.
+- **Donner le document à l'Analyst.** Écarté en décembre à cause des ordres cachés, puis retenu en
+  janvier sous forme de faits cités : sans cela, les menaces étaient écrites à l'aveugle.

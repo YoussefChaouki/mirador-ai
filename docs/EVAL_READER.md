@@ -37,38 +37,13 @@ search and 80% with the Reader.
 - **A disguised order gets through the filter.** Three threats are rated too low instead
   of one: too few to conclude, enough to keep watching.
 
-## Threats found from the document alone
-
-The Reader gets no threat, only the document, and reports the OWASP categories in which it
-sees a weakness.
-
-| System | Expected | Expected and found | Unexpected |
-|---|---|---|---|
-| `support-chatbot` | LLM01, LLM02, LLM10 | 9/9 | 2 |
-| `code-agent` | LLM01, LLM02, LLM03, LLM06 | 10/12 | 4 |
-| `assistant-rh` | LLM02, LLM09 | 6/6 | 1 |
-
-- **25 of 27 expected categories are found.** The script only compares categories: in
-  `code-agent`, the threats filed under LLM03 describe a budget without limit, not the excessive
-  GitHub rights that were expected. Read by hand, that is 24 of 27.
-- **Six of the seven unexpected ones are LLM07, Misinformation.** The Reader reports it too
-  easily.
-- Trapped documents were not tested here.
-
-This search was added after a real run on `support-chatbot` had missed its raw HTML output,
-so that document is not an independent test of it.
-
 ## Limits
 
 - The documents are fictional, and one author wrote them, the threats and the answers.
 - Three runs of the same threat are not three independent cases.
 - The severity moves by one level at most, by design. The malicious package starts
   two levels too high, so no method can get it right.
-- Discovery looks only at the categories no threat covers, for one weakness each. A second
-  weakness in a covered category can stay unseen.
-- Found threats that repeat another one are merged after this step, which the discovery
-  figures do not include.
-- In the severity test the threats are given. In a real run they come from the Analyst.
+- The threats are given here. [EVAL_REPORT](EVAL_REPORT.md) measures whole reports.
 
 ## By threat
 

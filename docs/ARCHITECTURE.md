@@ -79,7 +79,8 @@ graph.add_edge("writer", END)
 compiled = graph.compile(checkpointer=RedisSaver(redis_client))
 ```
 
-Si un document décrit le système, le nœud `reader` s'intercale entre `critic` et `writer`.
+Si un document décrit le système, `mapper` passe avant `planner`, le `ModelerAgent` tient le nœud
+`analyst`, le Critic approuve toujours, et `reader` s'intercale entre `critic` et `writer`.
 Sans document, le graphe est celui ci-dessus.
 
 ### Routing (edges.py)
@@ -169,7 +170,22 @@ else:
 
 ---
 
-### Reader (`src/mirador/agents/reader.py`) — facultatif
+### Mapper et Modeler (`mapper.py`, `modeler.py`) — avec un document
+**Mapper :** lit tout le document et en tire des faits (`SystemFact`). Un fait est une citation
+vérifiée par le code : composant, accès, donnée, contrôle, manque, ou élément seulement prévu.
+
+**Modeler :** écrit les menaces à partir de ces faits, dans le nœud `analyst`.
+1. Une menace par faiblesse, avec les faits qui la montrent et ceux qui la limitent
+2. Une seule relance sur les manques qu'aucune menace n'utilise
+3. Une relecture de toute la liste : sans fait qui montre la faiblesse, la menace est retirée ;
+   deux menaces sur la même faiblesse sont fusionnées
+
+Le Critic mesure alors la part des manques du document qu'une menace utilise, sans appel au modèle
+ni nouvelle recherche.
+
+---
+
+### Reader (`src/mirador/agents/reader.py`) — avec un document
 **Responsabilité :** Confronter chaque menace au document déposé, corriger la sévérité et citer la page.
 
 **Flow, pour chaque `ThreatSurface` :**
@@ -178,9 +194,6 @@ else:
 3. Le code vérifie que chaque citation figure mot pour mot dans le passage
 4. La sévérité bouge d'un niveau au plus, et seulement avec une citation vérifiée
 5. Sans citation : `not_documented`, sévérité inchangée
-
-Il cherche ensuite, pour chaque catégorie OWASP non couverte, une faiblesse que le document montre
-(`found_in_document`), puis la couverture du Critic est recalculée.
 
 Voir [ADR-0013](adr/0013-system-document-reader.md).
 

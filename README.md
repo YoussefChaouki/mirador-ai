@@ -102,10 +102,27 @@ defaulting to HIGH.
 
 ### With a document describing the system
 
-Upload an architecture document (PDF or Markdown) and an optional sixth agent, the
-Reader, checks each threat against it. It moves the severity by one level at most, and
-only with a quote found word for word in the document. It also adds the threats that only
-the document reveals.
+Upload an architecture document (PDF or Markdown) and the analysis starts from it:
+
+1. the **Mapper** quotes the facts that matter for security, and code checks every quote word for word;
+2. the **Modeler**, in place of the Analyst, writes threats from those facts, then reviews the whole
+   list: a threat stays only if a fact shows its weakness, and repeats are merged;
+3. the **Reader** checks each severity against the document, moves it by one level at most, and only
+   with a verified quote.
+
+Measured on three fictional documents written in advance, kept out of every adjustment and run once
+([method, limits and the other documents](docs/EVAL_REPORT.md)):
+
+| Mean per report | Threats checked afterwards | Threats written from the document |
+|--|--|--|
+| Known weaknesses found | 89% | **100%** |
+| Threats that rest on a known weakness | 44% | **65%** |
+| Number of threats | 8.7 | 4.3 |
+| Tokens | 190,000 | 67,000 |
+
+This is a small test: three documents, two runs each, scored by a model. About one threat in four
+still holds a statement that the document contradicts, and a well protected system still gets a few
+threats it does not deserve.
 
 Two ways to search the document were measured on 2026-12-30: one search made with the text of
 the threat, or an agent that chooses its searches and starts again. The single search won both
@@ -118,13 +135,6 @@ times, and it is the one in use.
 
 All these documents are fictional. The rule that decided between the two was written before the
 long test.
-
-These measurements, and the 24 weaknesses below, predate two steps added since. Before the severity,
-the Reader now corrects what the document does not support in the threat itself, such as an
-"unauthenticated" access that the document puts behind a sign-in. A second reading also checks that
-the quotes show each weakness it found. Their effect is not measured yet.
-
-From the document alone, the Reader also finds 24 of the 27 weaknesses planted in it.
 
 A sample is in [`examples/`](examples/), and the design in
 [ADR-0013](docs/adr/0013-system-document-reader.md).
@@ -183,7 +193,7 @@ managed identities instead of API keys.
 
 ```
 src/mirador/
-├── agents/          planner · researcher · analyst · critic · reader · writer
+├── agents/          planner · researcher · analyst · critic · writer · mapper, modeler, reader (with a document)
 ├── documents/       reading, injection guard and search of the uploaded document
 ├── graph/           LangGraph StateGraph, routing, SSE streaming
 ├── memory/          working (Redis) · episodic & semantic (pgvector)

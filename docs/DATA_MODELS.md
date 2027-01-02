@@ -196,6 +196,7 @@ Définitions exactes dans `src/mirador/schemas/models.py`.
 |---|---|
 | `SystemDocument` | Fichier déposé : nom, pages, nombre de passages, passages écartés |
 | `DocumentPassage` | Un passage : page (PDF), section (Markdown), texte, `withheld` |
+| `SystemFact` | Fait cité du document par le Mapper : nature, citation, lieu |
 | `DocumentCheck` | Verdict du Reader : statut, sévérité d'avant, recherches, citations, manques |
 | `DocumentQuote` | Citation vérifiée mot pour mot, avec son lieu et son effet sur la sévérité |
 
@@ -228,6 +229,7 @@ class AgentState(TypedDict):
     iteration_count: int                # incrémenté par Researcher, max=3
     should_continue: bool               # posé par Critic (True=re-research, False=write)
     document: NotRequired[SystemDocument]  # seulement si un document a été déposé
+    system_facts: NotRequired[list[SystemFact]]  # Mapper, avec un document
 ```
 
 ---
