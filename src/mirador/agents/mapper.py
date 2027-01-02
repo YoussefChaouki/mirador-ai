@@ -51,7 +51,7 @@ class MapperAgent(AgentBase):
         """Return the state with ``system_facts``.
 
         Raises:
-            AgentError: When no part of the document could be read.
+            AgentError: When the document could not be read or describes no system.
         """
         self._log_start(state)
         passages = await self._store.passages(state["document"].id)
@@ -74,6 +74,8 @@ class MapperAgent(AgentBase):
         if batches and all(r is None for r in results):
             raise AgentError("The document could not be read")
         facts = list({f.quote: f for part in results for f in part or []}.values())
+        if not facts:
+            raise AgentError("The document says nothing about the system that could be used")
         self._logger.info("document_mapped", passages=len(passages), facts=len(facts))
         return cast(AgentState, {**state, "system_facts": facts[:_MAX_FACTS]})
 

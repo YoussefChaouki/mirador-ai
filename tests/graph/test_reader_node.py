@@ -17,9 +17,11 @@ from mirador.schemas.models import (
     AgentEvent,
     AgentState,
     DocumentPassage,
+    FactKind,
     Recommendation,
     Severity,
     SystemDocument,
+    SystemFact,
 )
 
 DOCUMENT = SystemDocument(id="d", filename="design.pdf", passage_count=1)
@@ -39,6 +41,8 @@ def pipeline(
 
         return run
 
+    fact = SystemFact(kind=FactKind.GAP, quote="Nobody reads the logs.")
+    monkeypatch.setattr(graph_module.MapperAgent, "run", step(system_facts=[fact]))
     monkeypatch.setattr(graph_module.PlannerAgent, "run", step())
     monkeypatch.setattr(graph_module.ResearcherAgent, "run", step())
     monkeypatch.setattr(graph_module.ModelerAgent, "run", step(threat_surfaces=[surface]))
@@ -91,6 +95,24 @@ async def test_reader_runs_before_the_writer(pipeline: dict[str, Any]) -> None:
     assert report is not None
     assert report.document == DOCUMENT
     assert report.threat_surfaces[0].severity is Severity.MEDIUM
+
+
+async def test_a_document_without_a_weakness_gives_an_empty_report(
+    pipeline: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mirador.export.word import report_to_word
+    from mirador.memory.report_cache import get_full_report_cache
+
+    async def no_threat(self: Any, state: AgentState) -> AgentState:
+        return cast(AgentState, {**state, "threat_surfaces": []})
+
+    monkeypatch.setattr(graph_module.ModelerAgent, "run", no_threat)
+    events = await _events(pipeline["pool"], DOCUMENT)
+
+    report = get_full_report_cache().get(events[-2].payload["report_id"])
+    assert report is not None
+    assert report.threat_surfaces == []
+    assert report_to_word(report)
 
 
 async def test_without_a_document_there_is_no_reader(pipeline: dict[str, Any]) -> None:

@@ -69,6 +69,8 @@ async def test_an_unreadable_part_does_not_lose_the_others() -> None:
 async def test_an_unreadable_document_is_an_error() -> None:
     with pytest.raises(AgentError):
         await _run(*["sorry"] * 4)
+    with pytest.raises(AgentError, match="says nothing"):
+        await _run(_facts(), _facts())
 
 
 def test_without_a_document_the_description_stands_alone() -> None:

@@ -181,7 +181,7 @@ function ReportRow({ row }: { row: ThreatReportSummary }) {
         <Summits breakdown={row.severity_breakdown} />
         <span className="text-[15px] leading-snug text-ink-soft">
           {formatDate(row.created_at)}
-          {typeof score === "number" && <span className="block">{Math.round(score * 100)}% OWASP coverage</span>}
+          {typeof score === "number" && <span className="block">{Math.round(score * 100)}% coverage</span>}
         </span>
       </Link>
     </li>

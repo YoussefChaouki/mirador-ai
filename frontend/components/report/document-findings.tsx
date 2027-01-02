@@ -13,12 +13,9 @@ const place = (at: { page?: number | null; section?: string | null }) =>
 export function DocumentFindings({
   check,
   severity,
-  found,
 }: {
   check: DocumentCheck;
   severity: Severity;
-  /** The research had missed this threat: only the document reveals it. */
-  found: boolean;
 }) {
   const changed = check.status === "documented" && check.previous_severity !== severity;
   return (
@@ -31,9 +28,7 @@ export function DocumentFindings({
           <p>Nothing usable about this threat, so its severity is unchanged.</p>
         ) : (
           <p className="leading-snug">
-            {found ? (
-              <strong>Found in your document.</strong>
-            ) : changed ? (
+            {changed ? (
               <strong>
                 Severity changed from {check.previous_severity} to {severity}.
               </strong>

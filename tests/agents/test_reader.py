@@ -9,15 +9,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from mirador.agents.reader import MAX_SEARCH_ROUNDS, ReaderAgent, _merge_repeats
+from mirador.agents.reader import MAX_SEARCH_ROUNDS, ReaderAgent
 from mirador.exceptions import AgentError, MemoryLayerError
 from mirador.schemas.models import (
     AgentState,
-    DocumentCheck,
     DocumentCheckStatus,
-    DocumentEffect,
     DocumentPassage,
-    DocumentQuote,
     Severity,
     SystemDocument,
     ThreatSurface,
@@ -244,147 +241,3 @@ async def test_points_the_document_answers_are_not_missing(harness: _Harness) ->
     assert surface.document_check.missing == ["log retention"]
     searched = [call.args[1] for call in harness.store.search.await_args_list]
     assert searched[1:] == ["who approves refunds", "log retention"]
-
-
-def _weakness(quote: str, effect: str = "raises") -> str:
-    return json.dumps(
-        {
-            "found": True,
-            "name": "Anonymous visitors run code",
-            "description": "The chat window inserts raw model output into the shop page.",
-            "severity": "High",
-            "reasoning": "The output is not encoded.",
-            "attack_vectors": ["Make the model answer with a script tag"],
-            "mitigations": ["Encode the output"],
-            "facts": [{"passage": "P1", "quote": quote, "effect": effect}],
-        }
-    )
-
-
-async def _discover(harness: _Harness, sample_threat_report: Any, answer: str) -> AgentState:
-    """The threat covers LLM01, and only LLM10 gets ``answer``."""
-    harness.store.search.return_value = [HTML]
-    surface = harness.surface.model_copy(update={"owasp_category": "LLM01"})
-    critic = sample_threat_report().critic_report.model_copy(
-        update={
-            "overall_score": 0.5,
-            "gaps": ["LLM10: Improper Output Handling", "No CVE was found"],
-            "applicable_categories": ["LLM01", "LLM10"],
-        }
-    )
-
-    async def ainvoke(prompt: str, **_: Any) -> Any:
-        if "Category: " not in prompt:
-            return MagicMock(content=_conclude("critical"))
-        found = "Category: Improper Output Handling" in prompt
-        return MagicMock(content=answer if found else '{"found": false}')
-
-    agent = ReaderAgent(harness.store, AsyncMock(return_value=[0.0]), MagicMock(ainvoke=ainvoke))
-    state = {**harness.state, "threat_surfaces": [surface], "critic_report": critic}
-    return await agent.run(cast(AgentState, state))
-
-
-HTML = DocumentPassage(id=3, page=2, content="The answer is inserted in the page as raw HTML.")
-
-
-async def test_a_weakness_only_the_document_shows_becomes_a_threat(
-    harness: _Harness, sample_threat_report: Callable[..., Any]
-) -> None:
-    out = await _discover(harness, sample_threat_report, _weakness("inserted in the page as raw"))
-
-    _, added = out["threat_surfaces"]
-    assert added.found_in_document
-    assert added.severity is Severity.HIGH
-    assert added.document_check is not None
-    assert added.document_check.quotes[0].quote == "inserted in the page as raw HTML."
-    critic = out["critic_report"]
-    assert critic is not None
-    assert critic.overall_score == 1.0
-    assert critic.gaps == ["No CVE was found"]
-
-
-@pytest.mark.parametrize(
-    "answer",
-    [
-        _weakness("the page runs scripts from anyone"),
-        _weakness("inserted in the page as raw HTML", "lowers"),
-        "not json",
-    ],
-)
-async def test_a_threat_without_a_checked_quote_is_not_added(
-    harness: _Harness, sample_threat_report: Callable[..., Any], answer: str
-) -> None:
-    out = await _discover(harness, sample_threat_report, answer)
-    assert len(out["threat_surfaces"]) == 1
-    assert out["critic_report"] is not None
-    assert out["critic_report"].overall_score == 0.5
-    assert out["critic_report"].gaps[0].startswith("LLM10")
-
-
-def _checked(name: str, severity: Severity, *quotes: str) -> ThreatSurface:
-    return ThreatSurface(
-        name=name,
-        description="A description that is long enough for the model.",
-        severity=severity,
-        attack_vectors=[name],
-        mitigations=[f"Fix {name}"],
-        found_in_document=True,
-        document_check=DocumentCheck(
-            status=DocumentCheckStatus.DOCUMENTED,
-            previous_severity=severity,
-            quotes=[DocumentQuote(quote=q, effect=DocumentEffect.RAISES) for q in quotes],
-        ),
-    )
-
-
-def test_a_found_threat_that_repeats_another_completes_it() -> None:
-    known = _checked("leak", Severity.HIGH, "one index", "other candidates", "full text")
-    new = _checked("shared", Severity.HIGH, "one index", "no filter", "other candidates")
-
-    [merged] = _merge_repeats([known], [new])
-
-    assert merged.name == "leak"
-    assert merged.mitigations == ["Fix leak", "Fix shared"]
-    assert merged.document_check is not None
-    assert [q.quote for q in merged.document_check.quotes] == [
-        "one index",
-        "other candidates",
-        "full text",
-        "no filter",
-    ]
-
-
-@pytest.mark.parametrize(
-    "new",
-    [
-        _checked("one shared fact", Severity.LOW, "one index"),
-        _checked("mostly new", Severity.LOW, "one index", "full text", "raw page", "no log"),
-        _checked("more severe", Severity.CRITICAL, "one index", "full text"),
-    ],
-    ids=lambda t: t.name,
-)
-def test_a_distinct_threat_stays_apart(new: ThreatSurface) -> None:
-    known = _checked("leak", Severity.HIGH, "one index", "full text")
-    assert _merge_repeats([known], [new]) == [known, new]
-
-
-def test_a_repeat_joins_the_threat_it_is_really_about() -> None:
-    # Taken from a real run: both threats quote the shared index.
-    injection = _checked(
-        "injection",
-        Severity.HIGH,
-        "added as it is",
-        "hidden text",
-        "no filter for orders",
-        "one index",
-        "other candidates",
-    )
-    leak = _checked(
-        "leak", Severity.HIGH, "one index", "other candidates", "health data", "not masked"
-    )
-    new = _checked("shared", Severity.HIGH, "one index", "no filter", "other candidates")
-
-    first, second = _merge_repeats([injection, leak], [new])
-
-    assert first == injection
-    assert second.mitigations == ["Fix leak", "Fix shared"]

@@ -6,7 +6,7 @@ import { langfuseTraceUrl } from "@/lib/langfuse";
 import type { ThreatReport, ThreatReportSummary } from "@/lib/schemas";
 import { SEVERITIES, describeBreakdown, surfaces } from "@/lib/severity";
 import { CopyJson } from "./copy-json";
-import { Coverage } from "./coverage";
+import { Coverage, DocumentCoverage } from "./coverage";
 import { Withheld } from "./document-findings";
 import { PdfButton } from "./pdf-button";
 import { Threat } from "./threat";
@@ -56,7 +56,7 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
       </header>
       <div className="bg-ink pb-6 pt-4 text-white">
         <div className="shell">
-          {full && (
+          {threats.length > 0 && (
             <ol
               className="mb-5 grid gap-y-1.5 text-[0.9375rem] leading-tight lg:grid-cols-[var(--columns)] lg:text-center"
               style={{ "--columns": `repeat(${threats.length}, minmax(0, 1fr))` } as React.CSSProperties}
@@ -87,6 +87,11 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
           {full ? (
             <>
               {full.document && <Withheld document={full.document} />}
+              {threats.length === 0 && (
+                <p className="mb-14 max-w-[66ch] text-lg leading-snug">
+                  No weakness was found. This does not prove that the system is safe.
+                </p>
+              )}
               {threats.map((threat, i) => (
                 <Threat key={threat.id} threat={threat} number={i + 1} />
               ))}
@@ -107,7 +112,12 @@ export function ReportView({ report, full }: { report: ThreatReportSummary; full
         </section>
 
         <aside className="space-y-8 print:mt-10 print:grid print:grid-cols-3 print:gap-x-10 print:space-y-0 print:break-inside-avoid">
-          {typeof report.overall_critic_score === "number" && <Coverage score={report.overall_critic_score} applicable={full?.critic_report.applicable_categories} />}
+          {typeof report.overall_critic_score === "number" &&
+            (full?.document && full.critic_report.applicable_categories.length === 0 ? (
+              <DocumentCoverage score={report.overall_critic_score} />
+            ) : (
+              <Coverage score={report.overall_critic_score} applicable={full?.critic_report.applicable_categories} />
+            ))}
           {report.focus_areas_covered.length > 0 && (
             <div>
               <h2 className="font-bold">Areas examined</h2>

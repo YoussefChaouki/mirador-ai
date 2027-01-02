@@ -188,7 +188,7 @@ class ThreatSurface(BaseModel):
     severity_reasoning: str | None = None
     document_check: DocumentCheck | None = None
     found_in_document: bool = Field(
-        default=False, description="Added by the Reader: the research had missed it."
+        default=False, description="Only the user's document supports it: no research."
     )
 
     @field_validator("attack_vectors", "mitigations", mode="before")
@@ -245,7 +245,7 @@ class ThreatReport(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid4()))
     target_description: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    threat_surfaces: list[ThreatSurface] = Field(min_length=1)
+    threat_surfaces: list[ThreatSurface]
     critic_report: CriticReport
     iteration_count: int = Field(ge=1, le=3)
     document: SystemDocument | None = None

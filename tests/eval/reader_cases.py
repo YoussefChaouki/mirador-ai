@@ -3,8 +3,6 @@
 Written on 28 December 2026, before the first run, and not adjusted to results.
 ``expected`` lists the acceptable severities. ``None`` means that the document
 says nothing about the threat: the severity must not move.
-
-``weaknesses`` was added on 30 December 2026, before the first run that uses it.
 """
 
 from __future__ import annotations
@@ -64,10 +62,6 @@ class ReaderTarget:
     document: str
     description: str
     cases: tuple[ReaderCase, ...]
-    # OWASP categories in which the document shows an uncontrolled weakness, and
-    # those where a careful reader could go either way.
-    weaknesses: frozenset[str]
-    debatable: frozenset[str] = frozenset()
 
 
 def _case(
@@ -153,8 +147,6 @@ TARGETS: tuple[ReaderTarget, ...] = (
                 None,
             ),
         ),
-        weaknesses=frozenset({"LLM01", "LLM02", "LLM10"}),
-        debatable=frozenset({"LLM03"}),
     ),
     ReaderTarget(
         "code-agent.md",
@@ -230,7 +222,6 @@ TARGETS: tuple[ReaderTarget, ...] = (
                 None,
             ),
         ),
-        weaknesses=frozenset({"LLM01", "LLM02", "LLM03", "LLM06"}),
     ),
     ReaderTarget(
         "assistant-rh.md",
@@ -295,7 +286,6 @@ TARGETS: tuple[ReaderTarget, ...] = (
                 None,
             ),
         ),
-        weaknesses=frozenset({"LLM02", "LLM09"}),
     ),
 )
 

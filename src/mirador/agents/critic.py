@@ -381,38 +381,6 @@ def _review_facts(facts: list[SystemFact], threats: list[ThreatSurface]) -> Crit
     )
 
 
-def count_new_threats(
-    report: CriticReport, found: list[ThreatSurface], clear: set[str]
-) -> CriticReport:
-    """Update coverage and gaps with what the Reader found.
-
-    ``clear`` holds the categories for which the document shows no weakness: a
-    gap that was looked into is not the same as one that nobody looked at.
-    """
-    gaps = []
-    for gap in report.gaps:
-        named = owasp_codes(gap)
-        if len(named) == 1 and named[0] in clear:
-            name = OWASP_LLM_TOP10[named[0]].name
-            gap = f"{named[0]} ({name}): no weakness found in the document"
-        gaps.append(gap)
-    report = report.model_copy(update={"gaps": gaps})
-    new = covered_categories(found)
-    if not new or not report.applicable_categories:
-        return report
-    # The document can show that a category applies although the critic, who only
-    # knows the short description, had set it aside.
-    applicable = [c for c in OWASP_LLM_TOP10 if c in new or c in report.applicable_categories]
-    covered = report.overall_score * len(report.applicable_categories) + len(new)
-    return report.model_copy(
-        update={
-            "applicable_categories": applicable,
-            "overall_score": round(min(1.0, covered / len(applicable)), 4),
-            "gaps": [g for g in report.gaps if not (codes := set(owasp_codes(g))) or codes - new],
-        }
-    )
-
-
 def _supplement_tasks(
     tasks: list[ResearchTask],
     uncovered: list[str],

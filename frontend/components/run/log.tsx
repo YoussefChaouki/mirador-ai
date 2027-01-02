@@ -26,12 +26,12 @@ function sentence(event: AgentEvent): string {
     }
     case "analyst": {
       const n = count(event, "threat_surfaces_count");
-      return n === null ? "The analyst finished." : `The analyst grouped them into ${plural(n, "threat")}.`;
+      return n === null ? "The analyst finished." : `The analyst wrote ${plural(n, "threat")}.`;
     }
     case "critic": {
       const score = count(event, "critic_score");
       const covered =
-        score === null ? "The critic reviewed the result" : `The critic measured ${Math.round(score * 100)}% OWASP coverage`;
+        score === null ? "The critic reviewed the result" : `The critic measured ${Math.round(score * 100)}% coverage`;
       return event.payload["critic_recommendation"] === "re_research"
         ? `${covered} and asked for more research.`
         : `${covered} and closed the research.`;
@@ -39,9 +39,7 @@ function sentence(event: AgentEvent): string {
     case "reader": {
       const searches = count(event, "document_searches_count") ?? 0;
       const changes = count(event, "severity_changes_count") ?? 0;
-      const added = count(event, "new_threats_count") ?? 0;
-      const more = added > 0 ? ` It also found ${plural(added, "threat")} that the research had missed.` : "";
-      return `The reader made ${plural(searches, "search").replace("searchs", "searches")} in your document and changed ${changes === 0 ? "no severity" : changes === 1 ? "1 severity" : `${changes} severities`}.${more}`;
+      return `The reader made ${plural(searches, "search").replace("searchs", "searches")} in your document and changed ${changes === 0 ? "no severity" : changes === 1 ? "1 severity" : `${changes} severities`}.`;
     }
     case "writer":
       return "The writer assembled the report.";

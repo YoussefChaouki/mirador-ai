@@ -28,11 +28,11 @@ export function Threat({ threat, number }: { threat: ThreatSurface; number: numb
       </div>
 
       {threat.document_check && (
-        <DocumentFindings check={threat.document_check} severity={threat.severity} found={threat.found_in_document} />
+        <DocumentFindings check={threat.document_check} severity={threat.severity} />
       )}
       {threat.severity_reasoning && threat.document_check && (
         <p className="mt-4 max-w-[66ch] text-[0.9375rem] text-ink-soft">
-          Before reading the document: {threat.severity_reasoning}
+          First assessment: {threat.severity_reasoning}
         </p>
       )}
       {threat.severity_reasoning && !threat.document_check && (

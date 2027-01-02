@@ -16,7 +16,7 @@ const DOING: Record<AgentName, string> = {
   planner: "Splitting the target into research tasks",
   researcher: "Searching MITRE ATLAS, arXiv and NVD",
   analyst: "Grouping the evidence into threats",
-  critic: "Checking coverage against the OWASP list",
+  critic: "Checking what the threats leave out",
   reader: "Checking each threat against your document",
   writer: "Writing the report",
 };

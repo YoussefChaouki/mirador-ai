@@ -66,13 +66,14 @@ class WriterAgent(AgentBase):
 
         Raises:
             AgentError: When ``critic_report`` is missing or the state has
-                zero ThreatSurface objects.
+                zero ThreatSurface objects and no document.
         """
         self._log_start(state)
         critic_report = state["critic_report"]
         if critic_report is None:
             raise AgentError("WriterAgent requires a CriticReport in state")
-        if not state["threat_surfaces"]:
+        # A document can show a system without a weakness. A short text cannot.
+        if not state["threat_surfaces"] and not state.get("system_facts"):
             raise AgentError("WriterAgent requires at least one ThreatSurface")
 
         with start_span(

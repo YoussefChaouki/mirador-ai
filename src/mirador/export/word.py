@@ -55,7 +55,7 @@ def report_to_word(report: ThreatReport) -> bytes:
     date = f"{report.created_at.day} {report.created_at:%B %Y}"
     doc.add_paragraph(
         f"{date}. {len(surfaces)} {'threat' if len(surfaces) == 1 else 'threats'}. "
-        f"OWASP coverage: {int(report.critic_report.overall_score * 100 + 0.5)}%."
+        f"{_coverage(report)}"
     )
     applicable = report.critic_report.applicable_categories
     left_out = [c.name for c in OWASP_LLM_TOP10.values() if c.code not in applicable]
@@ -63,7 +63,10 @@ def report_to_word(report: ThreatReport) -> bytes:
         doc.add_paragraph(f"Not counted, judged not applicable: {', '.join(left_out)}.")
     if report.document:
         _document(doc, report.document)
-    _overview(doc, surfaces)
+    if surfaces:
+        _overview(doc, surfaces)
+    else:
+        doc.add_paragraph("No weakness was found. This does not prove that the system is safe.")
     for number, surface in enumerate(surfaces, start=1):
         _surface(doc, number, surface)
     if report.critic_report.gaps:
@@ -73,6 +76,14 @@ def report_to_word(report: ThreatReport) -> bytes:
     out = BytesIO()
     doc.save(out)
     return out.getvalue()
+
+
+def _coverage(report: ThreatReport) -> str:
+    critic = report.critic_report
+    share = f"{int(critic.overall_score * 100 + 0.5)}%"
+    if report.document and not critic.applicable_categories:
+        return f"{share} of the weak points noted in the document are behind a threat."
+    return f"OWASP coverage: {share}."
 
 
 def _document(doc: WordDocument, document: SystemDocument) -> None:
@@ -144,8 +155,6 @@ def document_verdict(surface: ThreatSurface, check: DocumentCheck) -> str:
         return "This threat could not be checked against the document."
     if check.status is DocumentCheckStatus.NOT_DOCUMENTED:
         return "The document says nothing usable about this threat, so its severity is unchanged."
-    if surface.found_in_document:
-        return f"Found in your document. {check.reasoning or ''}".strip()
     before, after = check.previous_severity, surface.severity
     change = (
         f"Severity changed from {before.value} to {after.value}."

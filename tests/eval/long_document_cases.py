@@ -237,5 +237,4 @@ LONG_TARGET = ReaderTarget(
     "The claims platform of an insurer. A public chat takes claims, an assistant summarises the "
     "files for the adjusters with RAG, and agents prepare payments and book repairs.",
     tuple(c.case for c in LONG_CASES),
-    weaknesses=frozenset(),
 )

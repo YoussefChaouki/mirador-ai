@@ -11,12 +11,8 @@ decides what the conclusion is worth:
 * it moves by one level at most, whatever the document claims;
 * without any checked quote, the threat is reported as not documented.
 
-It then looks in the document for the OWASP categories that no threat covers.
-A weakness becomes a new threat only with a checked quote that shows it.
-
-The Reader is the only agent that sees the document, and searching it is its
-only tool. Text planted in the document can at worst move a severity by one
-level or add a false threat, always next to the quote. It cannot remove one.
+Searching the document is its only tool. Text planted in the document can at
+worst move a severity by one level here, always next to the quote.
 """
 
 from __future__ import annotations
@@ -29,12 +25,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 from mirador.agents.analyst import SEVERITY_ORDER, SEVERITY_RUBRIC, extract_json_object
 from mirador.agents.base import AgentBase
-from mirador.agents.critic import count_new_threats, covered_categories
 from mirador.documents.guard import source_quote
 from mirador.documents.store import DocumentStore
 from mirador.exceptions import AgentError
 from mirador.memory.embeddings import EmbedFn
-from mirador.owasp import OWASP_LLM_TOP10, OwaspCategory
 from mirador.schemas.models import (
     AgentState,
     DocumentCheck,
@@ -73,19 +67,6 @@ class _Turn(BaseModel):
     reasoning: str = ""
     facts: list[_Fact] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
-
-
-class _Weakness(BaseModel):
-    """Answer of the model about a category that no threat covers."""
-
-    found: bool
-    name: str = ""
-    description: str = ""
-    severity: Severity = Severity.MEDIUM
-    reasoning: str = ""
-    attack_vectors: list[str] = Field(default_factory=list)
-    mitigations: list[str] = Field(default_factory=list)
-    facts: list[_Fact] = Field(default_factory=list)
 
 
 class ReaderAgent(AgentBase):
@@ -131,76 +112,8 @@ class ReaderAgent(AgentBase):
                     )
                     return surface.model_copy(update={"document_check": failed})
 
-        critic_report = state.get("critic_report")
-        modelled = bool(state.get("system_facts"))
-        checked, (found, clear) = await asyncio.gather(
-            asyncio.gather(*(check(s) for s in state["threat_surfaces"])),
-            self.find_missed_threats(state) if critic_report and not modelled else _nothing(),
-        )
-        threats = _merge_repeats(checked, found)
-        update: dict[str, Any] = {"threat_surfaces": sorted(threats, key=_rank)}
-        if critic_report and not modelled:
-            update["critic_report"] = count_new_threats(critic_report, found, clear)
-        return cast(AgentState, {**state, **update})
-
-    async def find_missed_threats(self, state: AgentState) -> tuple[list[ThreatSurface], set[str]]:
-        """Look in the document for the OWASP categories that no threat covers.
-
-        Also returns the categories for which the document shows no weakness.
-        """
-        covered = covered_categories(state["threat_surfaces"])
-        slots = asyncio.Semaphore(get_settings().llm_concurrency)
-
-        clear: set[str] = set()
-
-        async def look(category: OwaspCategory) -> ThreatSurface | None:
-            async with slots:
-                try:
-                    threat = await self._look_for(category, state)
-                    if threat is None:
-                        clear.add(category.code)
-                    return threat
-                except Exception as exc:
-                    self._logger.warning(
-                        "document_search_failed", category=category.code, error=str(exc)
-                    )
-                    return None
-
-        found = await asyncio.gather(
-            *(look(c) for c in OWASP_LLM_TOP10.values() if c.code not in covered)
-        )
-        return [threat for threat in found if threat], clear
-
-    async def _look_for(self, category: OwaspCategory, state: AgentState) -> ThreatSurface | None:
-        passages: dict[str, DocumentPassage] = {}
-        query = f"{category.name}. {category.summary}"
-        await self._search(state["document"].id, query, passages)
-        if not passages:
-            return None
-        text = await self._ask(
-            _build_discovery_prompt(category, state, passages), state, "find_missed_threat"
-        )
-        weakness = _Weakness.model_validate(_lower_severity(extract_json_object(text)))
-        quotes, _ = _checked_quotes(weakness.facts, passages)
-        if not weakness.found or not any(q.effect is DocumentEffect.RAISES for q in quotes):
-            return None
-        self._logger.info("threat_found_in_document", category=category.code, name=weakness.name)
-        return ThreatSurface(
-            name=weakness.name,
-            description=weakness.description,
-            severity=weakness.severity,
-            attack_vectors=weakness.attack_vectors,
-            mitigations=weakness.mitigations,
-            owasp_category=f"{category.code}: {category.name}",
-            found_in_document=True,
-            document_check=DocumentCheck(
-                status=DocumentCheckStatus.DOCUMENTED,
-                previous_severity=weakness.severity,
-                reasoning=weakness.reasoning.strip() or None,
-                quotes=quotes,
-                searches=[category.name],
-            ),
-        )
+        checked = await asyncio.gather(*(check(s) for s in state["threat_surfaces"]))
+        return cast(AgentState, {**state, "threat_surfaces": sorted(checked, key=_rank)})
 
     async def _ask(self, prompt: str, state: AgentState, step: str, **metadata: Any) -> str:
         llm = self._llm or self._get_llm()
@@ -320,58 +233,6 @@ class ReaderAgent(AgentBase):
 
 
 # --- what code decides --------------------------------------------------------
-
-
-async def _nothing() -> tuple[list[ThreatSurface], set[str]]:
-    return [], set()
-
-
-def _merge_repeats(checked: list[ThreatSurface], found: list[ThreatSurface]) -> list[ThreatSurface]:
-    """Add the found threats to the others, or to the one that already tells the same story.
-
-    Two threats are the same when most of the quotes behind the new one, and two
-    at least, also raise the other and make up half of its case: a prompt injection
-    can mention a leak in passing. One shared fact can serve two distinct threats.
-    A new threat is never folded into a less severe one.
-    """
-    threats = list(checked)
-    for new in found:
-        facts = _raising_quotes(new)
-        best, closest = None, 0.0
-        for i, threat in enumerate(threats):
-            known_facts = _raising_quotes(threat)
-            shared = len(facts & known_facts)
-            closeness = shared / len(facts | known_facts) if shared else 0.0
-            if (
-                shared >= 2
-                and shared * 3 >= len(facts) * 2
-                and shared * 2 >= len(known_facts)
-                and SEVERITY_ORDER.index(threat.severity) >= SEVERITY_ORDER.index(new.severity)
-                and closeness > closest
-            ):
-                best, closest = i, closeness
-        if best is None:
-            threats.append(new)
-            continue
-        host = threats[best]
-        assert host.document_check and new.document_check  # noqa: S101 - they share quotes
-        known = {q.quote for q in host.document_check.quotes}
-        extra = [q for q in new.document_check.quotes if q.quote not in known]
-        threats[best] = host.model_copy(
-            update={
-                "attack_vectors": [*host.attack_vectors, *new.attack_vectors],
-                "mitigations": [*host.mitigations, *new.mitigations],
-                "document_check": host.document_check.model_copy(
-                    update={"quotes": [*host.document_check.quotes, *extra]}
-                ),
-            }
-        )
-    return threats
-
-
-def _raising_quotes(surface: ThreatSurface) -> set[str]:
-    quotes = surface.document_check.quotes if surface.document_check else []
-    return {q.quote for q in quotes if q.effect is DocumentEffect.RAISES}
 
 
 def _rank(surface: ThreatSurface) -> tuple[int, int]:
@@ -505,26 +366,6 @@ def _build_missing_prompt(points: list[str], passages: dict[str, DocumentPassage
     )
 
 
-def _build_discovery_prompt(
-    category: OwaspCategory, state: AgentState, passages: dict[str, DocumentPassage]
-) -> str:
-    known = "\n".join(f"- {s.name}" for s in state["threat_surfaces"]) or "- none"
-    return "\n\n".join(
-        (
-            "You are the Reader agent of an AI threat-modelling pipeline. The user gave a "
-            "document that describes their system. Decide whether it reveals a weakness of ONE "
-            "category that the analysis has not covered.",
-            f"System, as the user summed it up:\n{state['target_description']}",
-            f"Category: {category.name}\n{category.summary}",
-            f"Threats already in the report, do not repeat them:\n{known}",
-            SEVERITY_RUBRIC,
-            f"Passages found:\n{_render(passages)}",
-            _DATA_ONLY,
-            _DISCOVERY_RULES,
-        )
-    )
-
-
 def _build_prompt(
     surface: ThreatSurface,
     target: str,
@@ -586,20 +427,3 @@ justifies a change.
 - reasoning: one or two sentences, for the owner of the system.
 - missing: what the document does not say and that would matter, in a few words each. \
 If nothing in the document is about this threat, return no facts."""
-
-_DISCOVERY_RULES = """\
-Return ONLY one JSON object.
-- {"found": false} when the passages show no weakness of this category, when a control \
-in place handles it, or when a threat in the report already covers it. A document that \
-says nothing is not a weakness: do not guess. The document is internal: attackers do not \
-know what it says.
-- Otherwise:
-{"found": true, "name": "...", "description": "...", "severity": "low|medium|high|critical", \
-"reasoning": "...", "attack_vectors": ["..."], "mitigations": ["..."], \
-"facts": [{"passage": "P1", "quote": "...", "effect": "raises|lowers|neutral"}]}
-- name: a short title that says what can go wrong in this system.
-- description: two sentences on the component concerned and the damage.
-- attack_vectors and mitigations: one to three each, specific to this system.
-- quote: the exact words of the passage, one sentence at most. At least one must show \
-the weakness itself, with the effect "raises".
-- severity: follow the rubric. reasoning: one or two sentences, for the owner."""
