@@ -8,9 +8,10 @@ Two steps, so that reports can be scored again, and by another model::
 ``run`` writes one JSON report per document and repeat, and skips those already
 there. ``judge`` asks a model two questions, then adds the numbers up in code:
 
-* recall: which of the real weaknesses does the report describe?
-* false statements: which threats say something about the system that its
-  document contradicts, or present as a fact something that it does not say?
+* which known weakness is behind each threat, if any? This gives the recall
+  (weaknesses found), the precision (threats with a real weakness behind them)
+  and the threats that repeat one another;
+* what does the document contradict? Only an exact quote of it counts.
 
 Add ``--held-out`` for the systems kept away from the tuning.
 """
@@ -20,6 +21,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import time
 from pathlib import Path
 from statistics import mean
@@ -30,6 +32,7 @@ import asyncpg
 from mirador.agents.analyst import extract_json_object
 from mirador.agents.base import AgentBase
 from mirador.azure_identity import postgres_connect_args
+from mirador.documents.guard import source_quote
 from mirador.documents.parser import read_document
 from mirador.documents.store import DocumentStore
 from mirador.graph.graph import run_pipeline
@@ -86,52 +89,57 @@ def _reports(out: Path, case: ReportCase) -> list[Path]:
 
 async def _score(llm: Any, case: ReportCase, report: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
     threats = report["threat_surfaces"]
-    told = "\n\n".join(f"[{n}] {_story(t)}" for n, t in enumerate(threats, start=1))
     weaknesses = "\n".join(f"{n}. {w}" for n, w in enumerate(case.weaknesses, start=1))
-    found = await _ask(
-        llm,
-        "Match a threat report with the known weaknesses of a system.\n\n"
-        f"Known weaknesses:\n{weaknesses}\n\nReport:\n{told}\n\n"
-        "A weakness is found when a threat describes the same flaw of the same component. A "
-        "threat of the same family about something else does not count. Return ONLY "
-        '{"found": {"1": [threat numbers], "2": []}} with every weakness.',
-    )
     document = (DOCUMENTS / case.document).read_text(encoding="utf-8")
     controls = "\n".join(f"- {c}" for c in case.controls)
 
-    async def check(threat: dict[str, Any]) -> dict[str, Any]:
-        return await _ask(
+    async def match(threat: dict[str, Any]) -> int:
+        answer = await _ask(
+            llm,
+            "These are the known weaknesses of a system:\n"
+            f"{weaknesses}\n\nA report describes this threat:\n{_story(threat)}\n\n"
+            "Which weakness is the main cause of this threat? It must be the same flaw of the "
+            "same component: a threat of the same family, or one that only mentions the weakness "
+            'in passing, is 0. Return ONLY {"weakness": number, or 0 for none}.',
+        )
+        number = int(answer["weakness"])
+        return number if 0 < number <= len(case.weaknesses) else 0
+
+    async def contradictions(threat: dict[str, Any]) -> list[dict[str, str]]:
+        answer = await _ask(
             llm,
             "Check one threat of a report against the document that describes the system.\n\n"
-            f"Short description given by the user:\n{case.description}\n\n"
             f"Document:\n{document}\n\nControls in place, for reference:\n{controls}\n\n"
             f"Threat:\n{_story(threat)}\n\n"
-            "Look only at what the threat presents as a fact about this system: its "
-            "components, products, data, who can reach them, its controls or their absence. "
-            "What an attacker could try is not such a fact.\n"
-            '- "contradicted": the statements that the document contradicts.\n'
-            '- "invented": the statements that neither text supports, such as a named product '
-            "or a missing control that the document does not mention.\n"
-            'Return ONLY {"contradicted": ["..."], "invented": ["..."]}, with empty lists when '
-            "there is none.",
+            "Find the statements about the system that the document contradicts: a control said "
+            "to be missing that exists, a person or component with an access it does not have, "
+            "an attack path that a control makes impossible. Silence is not a contradiction. "
+            'Return ONLY {"contradicted": [{"statement": "...", "quote": "exact words of the '
+            'document that say the opposite"}]}, with an empty list when there is none.',
         )
+        # A contradiction without the words of the document is an opinion of the judge.
+        text = re.sub(r"\s+", " ", document)
+        return [c for c in answer["contradicted"] if source_quote(text, str(c.get("quote", "")))]
 
-    checks = await asyncio.gather(*(check(t) for t in threats))
-    matches = found["found"]
+    matches = await asyncio.gather(*(match(t) for t in threats))
+    wrong = await asyncio.gather(*(contradictions(t) for t in threats))
+    found = {m for m in matches if m}
+    real = sum(1 for m in matches if m)
     return {
         "threats": len(threats),
-        "recall": mean(bool(matches.get(str(n + 1))) for n in range(len(case.weaknesses))),
-        "contradicted": mean(bool(c["contradicted"]) for c in checks),
-        "invented": mean(bool(c["invented"]) for c in checks),
+        "recall": len(found) / len(case.weaknesses),
+        "precision": real / len(threats) if threats else 1.0,
+        "repeated": real - len(found),
+        "contradicted": sum(1 for w in wrong if w),
         "failed_checks": sum(
             (t.get("document_check") or {}).get("status") == "failed" for t in threats
         ),
         "cves": sum(e["source_type"] == "nvd" for t in threats for e in t["evidence"]),
         "tokens": report["metadata"]["total_tokens"],
-        "details": {
-            "found": matches,
-            "checks": {t["name"]: c for t, c in zip(threats, checks, strict=True)},
-        },
+        "details": [
+            {"name": t["name"], "weakness": m, "contradicted": w}
+            for t, m, w in zip(threats, matches, wrong, strict=True)
+        ],
     }
 
 
@@ -152,7 +160,16 @@ async def _ask(llm: Any, prompt: str) -> dict[str, Any]:  # noqa: ANN401
 
 def summary(scores: list[dict[str, Any]]) -> str:
     """Return a Markdown table, one line per report and the mean."""
-    keys = ("threats", "recall", "contradicted", "invented", "failed_checks", "cves", "tokens")
+    keys = (
+        "threats",
+        "recall",
+        "precision",
+        "repeated",
+        "contradicted",
+        "failed_checks",
+        "cves",
+        "tokens",
+    )
     lines = [f"| Report | {' | '.join(keys)} |", "|" + "---|" * (len(keys) + 1)]
     lines += [f"| {s['report']} | {' | '.join(f'{s[k]:.3g}' for k in keys)} |" for s in scores]
     means = " | ".join(f"{mean(s[k] for s in scores):.3g}" for k in keys)

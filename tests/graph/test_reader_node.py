@@ -41,7 +41,7 @@ def pipeline(
 
     monkeypatch.setattr(graph_module.PlannerAgent, "run", step())
     monkeypatch.setattr(graph_module.ResearcherAgent, "run", step())
-    monkeypatch.setattr(graph_module.AnalystAgent, "run", step(threat_surfaces=[surface]))
+    monkeypatch.setattr(graph_module.ModelerAgent, "run", step(threat_surfaces=[surface]))
     critic = report.critic_report.model_copy(
         update={"recommendation": Recommendation.APPROVE, "re_research_tasks": []}
     )

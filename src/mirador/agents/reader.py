@@ -124,19 +124,22 @@ class ReaderAgent(AgentBase):
                     self._logger.warning(
                         "document_check_failed", threat=surface.name, error=str(exc)
                     )
+                    if surface.document_check:  # the quotes it was written from stand
+                        return surface
                     failed = DocumentCheck(
                         status=DocumentCheckStatus.FAILED, previous_severity=surface.severity
                     )
                     return surface.model_copy(update={"document_check": failed})
 
         critic_report = state.get("critic_report")
+        modelled = bool(state.get("system_facts"))
         checked, (found, clear) = await asyncio.gather(
             asyncio.gather(*(check(s) for s in state["threat_surfaces"])),
-            self.find_missed_threats(state) if critic_report else _nothing(),
+            self.find_missed_threats(state) if critic_report and not modelled else _nothing(),
         )
         threats = _merge_repeats(checked, found)
         update: dict[str, Any] = {"threat_surfaces": sorted(threats, key=_rank)}
-        if critic_report:
+        if critic_report and not modelled:
             update["critic_report"] = count_new_threats(critic_report, found, clear)
         return cast(AgentState, {**state, **update})
 
@@ -428,6 +431,8 @@ def _apply(
     before = surface.severity
     quotes = _without_overlap(quotes)
     after = _allowed_severity(before, turn.severity or before, quotes)
+    if surface.document_check:  # the facts the threat was written from
+        quotes = _without_overlap([*quotes, *surface.document_check.quotes])
     check = DocumentCheck(
         status=(DocumentCheckStatus.DOCUMENTED if quotes else DocumentCheckStatus.NOT_DOCUMENTED),
         previous_severity=before,

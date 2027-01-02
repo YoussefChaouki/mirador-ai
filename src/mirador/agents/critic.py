@@ -33,6 +33,7 @@ from typing import Any, cast
 
 from mirador.agents.base import AgentBase
 from mirador.agents.facts import describe_system
+from mirador.agents.modeler import uncovered_gaps
 from mirador.exceptions import AgentError
 from mirador.observability.langfuse import get_langfuse_handler
 from mirador.observability.usage import usage_counter
@@ -40,9 +41,11 @@ from mirador.owasp import OWASP_LLM_TOP10, owasp_codes
 from mirador.schemas.models import (
     AgentState,
     CriticReport,
+    FactKind,
     Priority,
     Recommendation,
     ResearchTask,
+    SystemFact,
     ThreatSurface,
 )
 from mirador.settings import get_settings
@@ -70,8 +73,12 @@ class CriticAgent(AgentBase):
                 be validated even after one retry.
         """
         self._log_start(state)
-        if not state["threat_surfaces"]:
+        if not state["threat_surfaces"] and not state.get("system_facts"):
             raise AgentError("CriticAgent requires at least one threat surface in state")
+
+        if facts := state.get("system_facts"):
+            report = _review_facts(facts, state["threat_surfaces"])
+            return cast(AgentState, {**state, "critic_report": report})
 
         callbacks = self._callbacks(state)
         applicable = await self._select_applicable_categories(
@@ -358,6 +365,20 @@ def covered_categories(surfaces: list[ThreatSurface]) -> set[str]:
             continue
         out.update(owasp_codes(surface.owasp_category))
     return out
+
+
+def _review_facts(facts: list[SystemFact], threats: list[ThreatSurface]) -> CriticReport:
+    """Review threats written from a document: did each missing protection serve?
+
+    Scoring OWASP categories here would ask for threats the system does not have.
+    """
+    gaps = [f for f in facts if f.kind is FactKind.GAP]
+    missed = uncovered_gaps(facts, threats)
+    return CriticReport(
+        overall_score=round(1 - len(missed) / len(gaps), 4) if gaps else 1.0,
+        gaps=[f"The document says, and no threat uses: {f.quote}" for f in missed],
+        recommendation=Recommendation.APPROVE,
+    )
 
 
 def count_new_threats(

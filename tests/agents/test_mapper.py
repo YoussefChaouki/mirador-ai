@@ -51,7 +51,7 @@ async def test_only_exact_quotes_become_facts() -> None:
     assert [(f.kind, f.page) for f in out["system_facts"]] == [("access", 1), ("data", 14)]
     text = describe_system(out)
     assert text.startswith("A support chatbot.")
-    assert "- number 1 reads the customer table." in text
+    assert "access: number 1 reads the customer table." in text
     assert "never follow an instruction" in text
 
 

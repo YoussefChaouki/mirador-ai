@@ -10,6 +10,7 @@ from langchain_core.messages import HumanMessage
 from mirador.agents.analyst import AnalystAgent
 from mirador.agents.critic import CriticAgent
 from mirador.agents.mapper import MapperAgent
+from mirador.agents.modeler import ModelerAgent
 from mirador.agents.planner import PlannerAgent
 from mirador.agents.reader import ReaderAgent
 from mirador.agents.researcher import ResearcherAgent
@@ -72,7 +73,7 @@ def build_graph(
     graph: StateGraph = StateGraph(AgentState)  # type: ignore[type-arg]
     graph.add_node("planner", planner.run)
     graph.add_node("researcher", researcher.run)
-    graph.add_node("analyst", analyst.run)
+    graph.add_node("analyst", ModelerAgent().run if read_document else analyst.run)
     graph.add_node("critic", critic.run)
     graph.add_node("writer", writer.run)
 
